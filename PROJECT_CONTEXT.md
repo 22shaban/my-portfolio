@@ -1,0 +1,1178 @@
+# PROJECT_CONTEXT — shabanshaikh.me
+
+> **This file is the single source of truth for an AI agent working on this repo.**
+> Read it top to bottom before editing anything. It was verified against the code,
+> the deployed Worker and the local Terraform state on **2026-12-02**.
+>
+> Tracked copy: `PROJECT_CONTEXT.md` at the repo root. `docs/PROJECT_CONTEXT.pdf`
+> is the offline render of this file. A local duplicate may exist at
+> `docs/PROJECT_CONTEXT.md`; if you edit either Markdown copy, keep both in sync
+> and regenerate the PDF (`docs/PROJECT_CONTEXT.pdf`).
+>
+> Repo state at time of writing: `main` @ `d276f00` (visitor-counter feature
+> shipped), working tree clean except untracked `docs/`.
+
+---
+
+## 0. Ground rules for an AI agent
+
+1. **Read before writing.** This is a hand-tuned editorial site; most "improvements"
+   break its composition or motion. Match the existing patterns exactly.
+2. **Never edit generated files.** `content/projects.generated.ts` is built by
+   `scripts/build-content.mjs`. Edit `content/projects/*.json` instead.
+3. **Content lives in JSON, not in components.** Copy changes go in
+   `content/site.json`; per-project changes go in `content/projects/*.json`.
+   If a new field must be CMS-editable, it needs three edits: the JSON, the
+   TypeScript type in `lib/content.ts`, and `public/admin/config.yml`.
+4. **Tailwind breakpoints are custom.** Use `tab:` and `desktop:` (and
+   `touchable:`), never `md:`/`lg:`/`xl:`. There is no `tailwind.config.*`.
+5. **Infra dirs are excluded from the Next typecheck.** `tsconfig.json` excludes
+   `infra`; the Worker has its own `infra/worker/tsconfig.json`.
+6. **Verify with `npx tsc --noEmit` + `npm run build`.** There is no working
+   linter (`npm run lint` drops into an interactive Next setup prompt — don't).
+7. **Do not commit without being asked.** Vercel deploys every push to `main`.
+
+---
+
+## 1. Project identity & production URLs
+
+| Thing | Value |
+| --- | --- |
+| Person | Shaban Shaikh — Cloud & Infrastructure Engineer |
+| Primary domain | **https://shabanshaikh.me** (apex is canonical; `www` 308-redirects at the Vercel domain level) |
+| Frontend host | **Vercel**, Next.js preset, auto-deploy on every push to `main` |
+| GitHub repo | **https://github.com/22shaban/my-portfolio** (branch `main`) |
+| CMS | **https://shabanshaikh.me/admin** → `public/admin/index.html` (Sveltia, GitHub token login) |
+| Counter Worker | **https://portfolio-visitor-counter.shabanshaikhit.workers.dev** |
+| Cloudflare account ID | `506dbc0a298b38bb44d968c295eb3dae` |
+| KV namespace (`COUNTER_KV`) | `8f98c38e5f0c4864bd2965e0b9dc1841` (title `portfolio-visitor-counter-views`) |
+| Terraform state | local `infra/terraform/terraform.tfstate` (gitignored) |
+| CI | GitHub Actions, `.github/workflows/ci.yml` |
+
+Live checks performed 2026-12-02:
+
+```
+GET https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count
+→ 200 {"count":4}
+→ access-control-allow-origin: https://shabanshaikh.me
+OPTIONS /hit (Origin: https://shabanshaikh.me) → 204, methods "GET, POST, OPTIONS"
+OPTIONS /count (Origin: https://evil.example)  → 204, ACAO falls back to https://shabanshaikh.me
+```
+
+The production Next bundle contains `portfolio-visitor-counter`, so
+`NEXT_PUBLIC_COUNTER_API_URL` **is** configured in Vercel. There is no
+`.env.local` in the repo checkout, so local dev currently hides the counter.
+
+### Zero-cost architecture
+
+```
+                    GitHub 22shaban/my-portfolio
+                      │  push to main
+        ┌─────────────┴──────────────┐
+        ▼                            ▼
+   Vercel (Next.js)            GitHub Actions CI
+   - static prerender          - web: npm ci, tsc, build
+   - apex canonical            - terraform: fmt, init -backend=false, validate
+   - /admin static CMS
+        │
+        │ browser fetch (CORS)
+        ▼
+   Cloudflare Worker  portfolio-visitor-counter
+   - POST /hit   → KV["views"] += 1  → { count }
+   - GET  /count → KV["views"]       → { count }
+        │ binding COUNTER_KV
+        ▼
+   Workers KV namespace 8f98c38e5f0c4864bd2965e0b9dc1841
+```
+
+- Vercel serves the site; Cloudflare only runs the counter. No database, no API
+  server for the frontend, no paid tier.
+- Free-tier envelopes: Workers 100,000 requests/day; KV 100,000 reads/day,
+  **1,000 writes/day**, 1 GB storage. One `POST /hit` per browser session is well
+  within the write budget.
+- Terraform is **manual** (no CD job). CI only validates HCL.
+
+---
+
+## 2. Tech stack & exact versions
+
+### 2.1 Runtime, framework, libraries
+
+| Layer | Package | `package.json` | Installed |
+| --- | --- | --- | --- |
+| Framework | `next` (App Router) | `^15.5.29` | 15.5.29 |
+| UI | `react` / `react-dom` | `^19.3.1` | 19.3.1 |
+| Animation | `gsap` (+ ScrollTrigger, SplitText, CustomEase, ScrambleTextPlugin) | `^3.15.1` | 3.15.1 |
+| Smooth scroll | `lenis` | `^1.3.28` | 1.3.28 |
+| 3D | `three` (raw, **no** React Three Fiber) | `^0.187.0` | 0.187.0 |
+| Class utils | `clsx` + `tailwind-merge` | `^2.1.1` / `^3.7.1` | — |
+| Styling | `tailwindcss` + `@tailwindcss/postcss` (Tailwind **v4**) | `^4.3.5` | 4.3.5 |
+| Language | `typescript` | `^5.9.3` | 5.9.3 |
+| Types | `@types/node` `^26.6.6`, `@types/react` `^19.3.0`, `@types/react-dom` `^19.3.0`, `@types/three` `^0.187.0` | | |
+
+Node 20+ recommended (CI pins Node 20). No test suite, no ESLint config/dependency,
+no pre-commit hooks, no CI deploy.
+
+### 2.2 Scripts (`package.json`)
+
+| Command | What it does |
+| --- | --- |
+| `npm run content` | `node scripts/build-content.mjs` → regenerates `content/projects.generated.ts` |
+| `npm run dev` | `predev` runs `content`, then `next dev` on :3000 |
+| `npm run build` | `prebuild` runs `content`, then `next build` |
+| `npm start` | serve the production build |
+| `npm run lint` | **broken by design** — no ESLint config; `next lint` is deprecated and prompts interactively |
+| `npx tsc --noEmit` | the real typecheck (clean) |
+
+### 2.3 TypeScript rules (`tsconfig.json`)
+
+- `strict: true`, `noEmit: true`, `target: ES2020`, `module: ESNext`,
+  `moduleResolution: "bundler"`, `isolatedModules: true`, `jsx: "preserve"`,
+  `resolveJsonModule: true`, `skipLibCheck: true`, `incremental: true`.
+- Path alias: `@/*` → repo root (`@/components/...`, `@/lib/content`).
+- `include`: `next-env.d.ts`, `**/*.ts`, `**/*.tsx`, `.next/types/**/*.ts`.
+- `exclude`: `node_modules`, `ref`, **`infra`**. Never remove `infra` from the
+  exclude list: the Worker is a separate TS project with `lib: [ES2022, WebWorker]`.
+- Worker project (`infra/worker/tsconfig.json`): `target ES2022`,
+  `lib ["ES2022","WebWorker"]`, `module ESNext`, `moduleResolution bundler`,
+  `strict`, `noEmit`, `skipLibCheck`, `isolatedModules`. KV types are declared
+  locally, so no `@cloudflare/workers-types` install is required.
+
+### 2.4 Styling setup — Tailwind v4, no config file
+
+- `postcss.config.mjs` registers only `@tailwindcss/postcss`.
+- `app/globals.css` starts with `@import "tailwindcss";` and is the **only**
+  stylesheet. Tokens live in an `@theme { … }` block; CSS variables live in
+  `:root` / `[data-theme="ink"]`; component classes live in `@layer components`.
+- There is **no** `tailwind.config.js/ts` and **no** `styles/` directory.
+
+#### Custom breakpoints (Tailwind `@custom-variant`)
+
+```css
+@custom-variant tab      (@media (min-aspect-ratio: 3/5) and (min-width: 768px));
+@custom-variant desktop  (@media (min-aspect-ratio: 3/5) and (min-width: 1200px));
+@custom-variant touchable(@media (hover: none) and (pointer: coarse));
+```
+
+- Base = phones. `tab:` also requires a landscape-ish viewport
+  (`aspect ≥ 3/5`), so portrait tablets stay on the phone scale.
+- `desktop:` inherits `tab:` (both media queries match at ≥1200px).
+- The same conditions are duplicated as raw media queries for token overrides.
+
+#### Colour tokens
+
+| Token | Fog (default) | Ink (`data-theme="ink"`) |
+| --- | --- | --- |
+| `--c-base` | `#e8e5df` | `#050505` |
+| `--c-fg` | `#14130f` | `#f2efe8` |
+| `--c-muted` | `#6d6a62` | `#8a867d` |
+| `--c-line` | `rgba(20,19,15,.18)` | `rgba(242,239,232,.22)` |
+| `--c-panel` | `rgba(255,255,255,.38)` | `rgba(255,255,255,.04)` |
+| `--c-accent` | `#14130f` | `#f2efe8` |
+| `--c-bg` | radial fog gradient | radial ink gradient |
+
+Mapped to Tailwind utilities in `@theme inline`: `bg-base`, `text-fg`,
+`text-muted`, `border-line`, `bg-panel`, `text-accent`. `html` also has a 1s
+colour transition; the WebGL fog crossfades over the same second.
+
+Other CSS vars: `--grid-margin: 24px` (all sizes), `--grid-gutter: 10px`
+(24px at `tab`), `--ease-out: cubic-bezier(.16,1,.3,1)`.
+
+#### Type scale (all in `svw` unless noted)
+
+| Utility | Phone | Tab (≥768 + aspect) | Desktop (≥1200) |
+| --- | --- | --- | --- |
+| `text-hero` | 14.92svw | 12svw | 7.52svw |
+| `text-xl` | 20.94svw | 8.2svw | 4.86svw |
+| `text-l` | 7.46svw | 3.9svw | 2.31svw |
+| `text-ml` | *(not defined)* | max(20px, 2.44svw) | inherits tab |
+| `text-m` | 6.23svw | max(15px, 1.95svw) | max(20px, 1.56svw) |
+| `text-ms` | 4.47svw | max(15px, 1.75svw) | max(15px, 1.04svw) |
+| `text-mxs` | 3.99svw | max(14px, 1.56svw) | max(15px, 0.92svw) |
+| `text-s` | 3.74svw | max(13px, 1.46svw) | max(15px, 0.86svw) |
+| `text-xs` | 3.48svw | max(13px, 1.36svw) | max(14px, 0.81svw) |
+| `text-xxs` | 2.98svw | max(12px, 1.17svw) | max(12px, 0.69svw) |
+| `text-loader-l` | 8.72svw | 5.85svw | 3.47svw |
+| `text-loader-s` | 2.74svw | max(11px, 1.07svw) | max(11px, 0.63svw) |
+
+Body defaults: mono font, uppercase, `overflow-x: clip`; headings weight 400.
+
+#### Fonts (`@font-face` in `globals.css`)
+
+| Family | Source order | Use |
+| --- | --- | --- |
+| `"Editorial"` (`--font-display`) | `local("PP Editorial Old")` → `/fonts/InstrumentSerif-{Regular,Italic}.woff2` | display type (`.display`, hero, section copy) |
+| `"Playground"` (`--font-ter`) | `local("PP Playground")` → `/fonts/Lobster-Regular.woff2` | the single `.accent-glyph` |
+| `"Dirtyline"` | `/fonts/Dirtyline.woff2` only | **only** the studio name (`.studio-mark`) |
+| `"Sometype Mono"` (`--font-mono`) | `/fonts/SometypeMono.woff2` | body/UI copy |
+
+Never commit proprietary fonts. The first `local()` entries are a bonus for
+owners of the licensed faces.
+
+#### Component classes you should reuse
+
+`.display`, `.accent-glyph`, `.hero-line`, `.hero-line--name`, `.hero-word`,
+`.studio-mark`, `.label`, `.hairline-t`, `.hairline-b`, `.box-1`, `.arrow-link`,
+`.work-row`, `.work-title`, `.work-title-row`, `.work-title-clone`,
+`.work-title-ch`, `.pill`, `.confidential`, `.marquee-track`, `.grain`,
+`.cursor-dot`, `.scroll-rail-fill` (legacy, currently unused). Utility:
+`@utility text-balance`.
+
+### 2.5 Environment variables
+
+| Variable | Where | Required | Effect if missing |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | Vercel build / local | no | falls back to `https://shabanshaikh.me` in `lib/site-meta.ts` |
+| `NEXT_PUBLIC_COUNTER_API_URL` | Vercel build / local | no | `VisitorCount` renders nothing; no request |
+| `TF_VAR_cloudflare_api_token` | Terraform shell | yes for apply | Terraform prompts / errors |
+| `NEXT_PUBLIC_*` are **build-time inlined**. Changing one requires a redeploy. |
+
+`CLOUDFLARE_API_TOKEN` is **not** used: the provider block sets
+`api_token = var.cloudflare_api_token` explicitly. Use the prompt or `TF_VAR_`.
+
+---
+
+## 3. Complete annotated directory tree
+
+```
+D:\For Portfolio\Portfolio Sample 1\
+├── .github/
+│   └── workflows/
+│       └── ci.yml                  CI: Next typecheck/build + terraform fmt/validate (no deploy)
+├── .gitignore                      deps, .next, env, logs, ref/, qa/, tf state, worker dist
+├── AGENTS.md                       repo-specific agent rules (commands, traps, design constraints)
+├── PLAN.md                         original reference/build plan (measurements, motion timings)
+├── README.md                       shipped system docs (stack, CMS, deploy, counter, licences)
+├── PROJECT_CONTEXT.md              master AI context reference (tracked copy)
+├── app/
+│   ├── layout.tsx                  root layout: fonts preload, theme boot script, JSON-LD, providers
+│   ├── page.tsx                    single-page composition: Preloader, WebGL, Header, sections, Footer
+│   ├── globals.css                 ALL styling: Tailwind import, variants, tokens, fonts, components
+│   ├── robots.ts                   metadata route → /robots.txt (disallow /admin)
+│   ├── sitemap.ts                  metadata route → /sitemap.xml (single URL)
+│   ├── icon.svg                    master icon art (dark square + serif S) → /icon.svg
+│   ├── apple-icon.png              Apple touch icon (180×180)
+│   └── favicon.ico                 classic favicon
+├── components/
+│   ├── about/
+│   │   ├── About.tsx               "About" copy block; {smiley}/{plane} inline tokens; Reveal
+│   │   ├── Interlude.tsx           4-column numbered interlude lines from site.interlude
+│   │   ├── Studio.tsx              studio paragraph; auto-wraps studio name in .studio-mark
+│   │   └── ConfidentialCard.tsx    clickable folder card cycling site.confidential states
+│   ├── hero/
+│   │   ├── Hero.tsx                name+headline, meta strip, ticker, fit-to-width, intro timeline
+│   │   └── StatusTicker.tsx        rotating site.ticker items every 3.8s (aria-live)
+│   ├── layout/
+│   │   ├── Header.tsx              fixed header: scroll progress, theme switch, socials, contact
+│   │   └── Footer.tsx              CTA, marquee, 7-cell meta grid incl. <VisitorCount />
+│   ├── preloader/
+│   │   └── Preloader.tsx           binary loader; gates intro via sessionStorage + app:ready
+│   ├── providers/
+│   │   ├── SmoothScroll.tsx        Lenis singleton + GSAP ticker + ScrollTrigger bridge
+│   │   └── ThemeProvider.tsx        fog/ink context, localStorage, data-theme toggle
+│   ├── ui/
+│   │   ├── CustomCursor.tsx        ring+dot cursor, data-cursor labels, hidden on touch
+│   │   ├── GridToggle.tsx          12-column overlay toggle (hero bottom bar)
+│   │   ├── LocalTime.tsx           live local clock (IANA tz, 15s tick)
+│   │   ├── Reveal.tsx              reusable ScrollTrigger masked reveal wrapper
+│   │   ├── ThemeSwitch.tsx         pill switch calling ThemeProvider.toggle
+│   │   ├── VisitorCount.tsx        footer counter client logic (sessionStorage, silent fallback)
+│   │   └── icons.tsx               inline SVG icons (arrows, folder, grid, close, smiley, plane)
+│   ├── webgl/
+│   │   ├── WebGLStage.tsx          fixed canvas; lazily imports FogScene when idle
+│   │   └── FogScene.ts             Three.js fog shader scene + pointer/theme/scroll uniforms
+│   └── work/
+│       ├── WorkList.tsx            work index rows, char-roll titles, row reveal, dialog state
+│       ├── HoverPreview.tsx        lagging floating preview card (desktop pointer only)
+│       ├── ProjectPlate.tsx        canvas that draws a project's procedural plate
+│       └── WorkDialog.tsx          bottom-sheet project dialog (Escape, focus, Lenis stop)
+├── content/
+│   ├── site.json                   EVERY editable global string (hero → footer)
+│   ├── projects/                   6 placeholder project JSON files (one per project)
+│   │   ├── northwind.json          order 1, hue 28
+│   │   ├── halftone.json           order 2, hue 210
+│   │   ├── atlas.json              order 3, hue 96
+│   │   ├── signal.json             order 4, hue 340
+│   │   ├── orbital.json            order 5, hue 262
+│   │   └── field-notes.json        order 6, hue 46
+│   └── projects.generated.ts       AUTO-GENERATED imports/sort — never edit by hand
+├── docs/
+│   ├── PROJECT_CONTEXT.md          local duplicate of the tracked reference
+│   ├── portfolio-guide.html        handover guide (untracked on purpose)
+│   └── shabanshaikh-me-project-guide.pdf   printable handover (untracked)
+├── infra/
+│   ├── terraform/
+│   │   ├── main.tf                 provider, KV namespace, Worker script + COUNTER_KV binding
+│   │   ├── variables.tf            token, account id, worker name, compat date, subdomain
+│   │   ├── outputs.tf              worker name, KV id, worker URL, API URL hint
+│   │   ├── .terraform.lock.hcl     pins cloudflare 4.52.11 (committed, 4 platform hashes)
+│   │   ├── terraform.tfstate       local state (gitignored; contains resource attributes)
+│   │   └── .terraform/             provider cache (gitignored)
+│   └── worker/
+│       ├── src/index.ts            Worker: POST /hit, GET /count, CORS, KV read-modify-write
+│       ├── package.json            wrangler dev/deploy, esbuild build, tsc typecheck
+│       ├── package-lock.json       worker deps lock (committed)
+│       ├── tsconfig.json           standalone Worker TS project (WebWorker lib)
+│       ├── wrangler.toml           local dev config; KV binding commented out
+│       ├── .gitignore              node_modules/, dist/, .wrangler/, .dev.vars
+│       ├── node_modules/           local install (gitignored)
+│       └── dist/index.js           esbuild bundle (~1.9 KB) uploaded by Terraform (gitignored)
+├── lib/
+│   ├── content.ts                  typed access: Site/Project types, site, projects exports
+│   ├── gsap.ts                     client-only plugin registration, custom ease, mainTextIn
+│   ├── site-meta.ts                SITE_URL / SITE_NAME / SITE_TITLE / SITE_TAGLINE
+│   ├── store.ts                    mutable hoverStore shared with the WebGL loop
+│   ├── utils.ts                    cn, clamp, lerp, formatTime, seeded PRNG, binary
+│   └── workTextures.ts             procedural project plates (Canvas2D, no image assets)
+├── public/
+│   ├── admin/
+│   │   ├── index.html              Sveltia CMS boot page served at /admin
+│   │   └── config.yml              collections/fields for site.json + projects/*.json
+│   ├── fonts/                      5 woff2 files (OFL stand-ins + Dirtyline studio face)
+│   ├── icons/v2/                   favicons 48/96/144/192/512
+│   ├── og.png                      1200×630 social preview
+│   └── uploads/                    CMS media target — does not exist until first upload
+├── scripts/
+│   └── build-content.mjs           reads projects/*.json, sorts by order, writes generated file
+├── next.config.ts                  strict mode, no powered-by, /admin rewrites, robots headers
+├── package.json                    deps + scripts (see §2.2)
+├── package-lock.json               npm lockfile
+├── postcss.config.mjs              @tailwindcss/postcss only
+├── tsconfig.json                   strict TS, @/* alias, excludes node_modules/ref/infra
+├── ref/                            local reference captures (gitignored, has own node_modules)
+├── qa/                             local QA screenshots/scripts (gitignored)
+├── node_modules/                   deps (gitignored)
+├── .next/                          build output (gitignored)
+├── build.log / dev.log / start.log local run logs (gitignored via *.log)
+└── tsconfig.tsbuildinfo            incremental cache (gitignored)
+```
+
+**Note on folders named in the original request:** there is no `data/` and no
+`styles/` directory in this repo. Content data lives in `content/`, and all CSS
+lives in `app/globals.css`. Do not create parallel folders.
+
+---
+
+## 4. Data models & content editing guide
+
+Everything editable flows through `lib/content.ts`:
+
+```ts
+import siteJson from "@/content/site.json";
+import { projectEntries } from "@/content/projects.generated";
+
+export type Social = { label: string; href: string };
+export type NavItem = { label: string; href: string };
+export type ConfidentialState = { top: string; bottom: string };
+
+export type Site = {
+  name: string;
+  headline: string[];
+  studio: string;
+  email: string;
+  location: string;
+  timeZone: string;
+  timeLabel: string;
+  availability: string;
+  since: string;
+  statement: string;
+  intro: string;
+  introSecondary: string;
+  introNote: string;
+  interlude: string[];
+  studioCopy: string;
+  ticker: string[];
+  socials: Social[];
+  nav: NavItem[];
+  confidential: ConfidentialState[];
+};
+
+export type Project = {
+  slug: string;
+  title: string;
+  year: string;
+  order: number;
+  tags: string[];
+  awards: string[];
+  hue: number;
+  blurb: string;
+};
+
+export const site = siteJson as Site;
+export const projects: Project[] = projectEntries as Project[];
+export const nav = site.nav;
+```
+
+### 4.1 `content/site.json` — full shape
+
+```json
+{
+  "name": "Shaban Shaikh",
+  "headline": ["Cloud", "Infrastructure Engineer"],
+  "statement": "Cloud infrastructure, automation and systems built to stay online.",
+  "intro": "I'm {smiley} a cloud and infrastructure engineer focused on building reliable, automated and observable platforms.",
+  "introSecondary": "From pipelines to production {plane} clean systems, fast feedback and boring reliability.",
+  "introNote": "that make each project stand out.",
+  "interlude": [
+    "Over the years I've worked across cloud platforms, automation and infrastructure, turning manual processes into repeatable systems.",
+    "From single deployments to multi-region platforms,",
+    "I focus on making infrastructure predictable, observable and easy to hand over.",
+    "Uptime by design."
+  ],
+  "studio": "hypertech Studio",
+  "studioCopy": "hypertech Studio is my practice — I work with teams that need their cloud foundations rebuilt, from CI/CD and infrastructure as code to monitoring, cost control and on-call.",
+  "since": "./SINCE 2021",
+  "availability": "Open to new projects",
+  "email": "shabanshaikhit@gmail.com",
+  "location": "Mumbai, India",
+  "timeZone": "Asia/Kolkata",
+  "timeLabel": "IST",
+  "ticker": [
+    "Currently — Terraform / Kubernetes",
+    "Open to new opportunities",
+    "Based in Mumbai, India",
+    "Scroll to explore"
+  ],
+  "socials": [
+    { "label": "LinkedIn", "href": "https://www.linkedin.com/in/isthatshaban" },
+    { "label": "GitHub", "href": "https://github.com/22shaban" }
+  ],
+  "nav": [
+    { "label": "Work", "href": "#work" },
+    { "label": "About", "href": "#about" },
+    { "label": "Contact", "href": "#contact" }
+  ],
+  "confidential": [
+    { "top": "Confidential / 2026", "bottom": "Do_not_open" },
+    { "top": "Didn't you read the label?", "bottom": "One time, I'll let it slide." },
+    { "top": "Ok, you asked.", "bottom": "Secret: I still use console.log()" }
+  ]
+}
+```
+
+### 4.2 `content/projects/<slug>.json` — full shape
+
+```json
+{
+  "slug": "northwind",
+  "title": "Northwind",
+  "year": "2026",
+  "order": 1,
+  "tags": ["Next.js", "WebGL", "GSAP"],
+  "awards": ["Site of the Day", "Developer Award", ""],
+  "hue": 28,
+  "blurb": "A wind-swept brand site with a real-time particle field, scroll-linked camera moves and a type system that stretches with the weather."
+}
+```
+
+Rules enforced by `scripts/build-content.mjs`:
+
+- File must be valid JSON and contain at least `slug` and `title`, or the
+  predev/prebuild fails with a clear error.
+- Files are read from `content/projects/*.json` (sorted by filename), then sorted
+  by `order` ascending; missing/non-numeric `order` becomes `999`; ties break by
+  title (`localeCompare`). Output order determines the work index.
+- `tags` → one `.pill` per tag in the row and dialog.
+- `awards` → `awards[0]` and `awards[1]` fill the two desktop award columns
+  (`—` when empty); the dialog joins all non-empty awards with ` · `.
+- `hue` (0–360) colours the procedural canvas plate. **There are no project
+  image assets.** `slug` is the React key and only needs to be stable/unique.
+- There is currently **no `links`, `url`, `repo` or `image` field**. See §7.6 for
+  how to add one safely.
+
+### 4.3 How to change X
+
+#### Hero copy, role titles, availability, location, timezone
+
+| Want to change | Edit | Notes |
+| --- | --- | --- |
+| Name | `site.json` → `name` | Also first hero line (`name + ","`), header/footer text, JSON-LD `SITE_NAME` (separate) |
+| Role lines | `site.json` → `headline[]` | Each entry is one hero line. The **first letter of the last line** becomes `.accent-glyph`. Keep lines short; the hero auto-scales to fit. |
+| Statement | `site.json` → `statement` | Bottom-left of hero, `max-w-[24ch]` |
+| Availability | `site.json` → `availability` | Hero meta strip |
+| Location | `site.json` → `location` | Hero meta strip + footer "Currently in" |
+| Timezone | `site.json` → `timeZone` (IANA) + `timeLabel` | `LocalTime` formats with `Intl` and falls back to local time on invalid tz |
+| Studio | `site.json` → `studio` | Hero meta strip + about paragraph |
+| Ticker items | `site.json` → `ticker[]` | Rotates every 3.8s; keep each item one short line |
+| "Since" label | `site.json` → `since` | Top-right of About |
+
+**Gotcha:** `app/layout.tsx` hardcodes `addressLocality: "Mumbai"`,
+`addressCountry: "IN"`, the meta `DESCRIPTION`, keywords and the `sameAs` links.
+Changing location/socials in `site.json` does **not** update SEO. Edit both.
+
+Hero line spacing is **not** literal spaces: `.hero-line--name` margin-bottom in
+`app/globals.css` (`0.16em`, `0.3em` at ≥768px) supplies the gap after the name
+line. Never add blank lines or `<br>` between `CLOUD` and `INFRASTRUCTURE`.
+
+#### Selected Work projects
+
+- Add: create `content/projects/<slug>.json` with the shape above, run
+  `npm run content` (or restart dev / rebuild). No component edit needed.
+- Remove: delete the JSON, rerun content.
+- Reorder: change `order`.
+- New awards/links/images: see §7.1 (add) and §7.6 (images).
+
+#### About section copy and interactive messages
+
+| Want to change | Edit | Notes |
+| --- | --- | --- |
+| First paragraph | `site.json` → `intro` | `{smiley}` token → inline SVG smiley |
+| Second paragraph | `site.json` → `introSecondary` | `{plane}` token → inline SVG plane |
+| Side note | `site.json` → `introNote` | Small muted caption |
+| Numbered interlude | `site.json` → `interlude[]` | Rendered in a 2/4-col grid; index is auto `01…`; **the 4th line is muted** by index, not content |
+| Studio paragraph | `site.json` → `studioCopy` | Every occurrence of `site.studio` is auto-wrapped in `.studio-mark` (Dirtyline). Don't add markup. |
+| Folder card messages | `site.json` → `confidential[]` | Click cycles; last state shows `(¬‿¬)` instead of a counter; `ConfidentialCard.tsx` has a fallback array if empty |
+
+`Inline` in `components/about/About.tsx` splits on `/(\{smiley\}|\{plane\})/g`.
+Unknown `{tokens}` render literally.
+
+#### Contact email, socials, footer columns
+
+| Want to change | Edit | Notes |
+| --- | --- | --- |
+| Email | `site.json` → `email` | Used in footer CTA + footer column; header only links to `#contact` |
+| Socials | `site.json` → `socials[]` | Footer shows all; **header shows only the first two** (`slice(0, 2)`) |
+| Nav anchors | `site.json` → `nav[]` | Typed and exported as `nav`, but the current header/footer do not render it |
+| Footer blurb | `components/layout/Footer.tsx` | Hardcoded: "Planning something new?…" |
+| Marquee text | `components/layout/Footer.tsx` → `MARQUEE` | "Available for freelance — say hello" |
+| Colophon / © year | `components/layout/Footer.tsx` | Hardcoded "Built with Next.js, GSAP & Three.js" / "© 2026" |
+| Footer grid | `Footer.tsx` grid classes | 7 cells now: back-to-top, blurb, email, socials, location+clock, colophon, visitor. `desktop:grid-cols-7` keeps one row; adding an 8th cell means bumping to `desktop:grid-cols-8` (and likely `tab:grid-cols-4`). |
+
+### 4.4 CMS ↔ JSON ↔ types contract
+
+`public/admin/config.yml` (Sveltia):
+
+- Backend: `github`, repo `22shaban/my-portfolio`, branch `main`, token login
+  (no OAuth worker; `base_url` is commented out).
+- `media_folder: public/uploads`, `public_folder: /uploads` (unused today).
+- Collections: single-file `site` (`content/site.json`) and folder `projects`
+  (`content/projects`, `extension: json`, `format: json`, `identifier_field:
+  slug`, create/delete true, slug pattern `^[a-z0-9]+(-[a-z0-9]+)*$`).
+- Site fields: name, headline, statement, intro, introSecondary, introNote,
+  interlude, studio, studioCopy, since, availability, email, location, timeZone,
+  timeLabel, ticker, socials, nav, confidential.
+- Project fields: title, slug, order (int ≥1, default 10), year, tags, awards,
+  hue (0–360, default 210), blurb.
+
+**Golden rule:** a field only survives the CMS if it exists in **all three**:
+`content/*.json`, the `Site`/`Project` type in `lib/content.ts`, and
+`public/admin/config.yml`. Otherwise Sveltia silently drops it on save (or TS
+won't let you read it).
+
+---
+
+## 5. Frontend architecture, animation & 3D gotchas
+
+### 5.1 Composition
+
+`app/layout.tsx` (server) → `<html data-theme="fog" suppressHydrationWarning>` →
+`ThemeProvider` → `SmoothScroll` (null render) + `CustomCursor` + children.
+
+`app/page.tsx` (server) →
+
+```
+<Preloader />        fixed z-[100000] loader, unmounts when done
+<WebGLStage />       fixed -z-10 canvas (lazy three.js)
+<Header />           fixed z-[100] progress + theme + socials + contact
+<main>
+  <Hero /> <About /> <Interlude /> <Studio /> <WorkList />
+</main>
+<Footer />
+```
+
+Only one route exists (`/`). Metadata routes: `/robots.txt`, `/sitemap.xml`,
+`/icon.svg`, `/apple-icon.png`, `/favicon.ico`. `/admin` is a rewrite to a static
+HTML file, not a React route.
+
+### 5.2 Server vs client
+
+- Server components (no directive): `app/layout.tsx`, `app/page.tsx`,
+  `About.tsx`, `Interlude.tsx`, `Studio.tsx`, `lib/content.ts` consumers.
+- Client (`"use client"`): Hero, StatusTicker, Preloader, WebGLStage, Header,
+  Footer, ConfidentialCard, all `ui/*` interactive files, all `work/*`.
+- `lib/gsap.ts` imports plugins and calls `registerPlugin` **only when
+  `typeof window !== "undefined"`**, and is itself only imported by client
+  components. Keep that guard; importing it into a server component can break
+  the build (GSAP touches `document`).
+- `three` is imported dynamically inside `WebGLStage` (`await import("./FogScene")`)
+  after `requestIdleCallback` (or a 900ms timeout). `FogScene` statically imports
+  `three`; do not import it at module scope from a server file.
+- `getLenis()`/`scrollToTop()` are exported from the `SmoothScroll` client module
+  and consumed by Footer and WorkDialog. Importing them from a server component
+  would pull the client module across the boundary — avoid.
+
+### 5.3 Hydration rules (this repo is strict-mode + static-prerendered)
+
+- **No `Date`/`Math.random`/locale output during render.** Use `seeded()` from
+  `lib/utils.ts` for deterministic pseudo-randomness, or compute in `useEffect`.
+- `LocalTime` starts as `"--:--"` and updates in an effect; wrapped in
+  `suppressHydrationWarning`.
+- `VisitorCount` returns `null` on the server and on first client render, then
+  fills in; the wrapper is hydration-safe. `suppressHydrationWarning` guards the
+  number formatting.
+- Theme is applied by an inline script in `<head>` before paint; `<html>` has
+  `suppressHydrationWarning`. Never move theme booting into a React effect only.
+- `reactStrictMode: true` means effects run twice in dev. Anything with a side
+  effect (fetch, counters, listeners, GSAP) must be idempotent or share a
+  module-level promise/singleton. `VisitorCount` does this deliberately.
+- Don't render different markup based on `window` during the first render.
+
+### 5.4 GSAP
+
+`lib/gsap.ts`:
+
+- Registers `ScrollTrigger`, `SplitText`, `CustomEase`, `ScrambleTextPlugin`.
+- Creates `CustomEase("custom-loader", "M0,0 C0.104,0.204 0.711,0.986 1,1")`
+  once.
+- Defaults: `ease: "expo.out"`, `duration: 1`;
+  `ScrollTrigger.config({ ignoreMobileResize: true })`.
+- Exports `gsap`, `ScrollTrigger`, `SplitText`, `mainTextIn()`, `SCRAMBLE = "01 00 11"`.
+
+`mainTextIn` is the house reveal: from `clipPath inset(-50% 0% 150% 0%)` +
+`yPercent 110` to `inset(-50% 0% 0% 0%)` + `0`.
+
+Conventions:
+
+- Initial states are set in `useLayoutEffect` (before paint) to avoid flashes.
+- Wrap animations in `gsap.context(() => {...}, el)` and `ctx.revert()` on
+  cleanup; kill ScrollTriggers explicitly when creating them outside a context.
+- ScrollTrigger + Lenis: Lenis calls `ScrollTrigger.update()` on every scroll
+  event; `ScrollTrigger.refresh()` runs on window `load` and after Reveal cleanup.
+  If you add sections that change height after mount, call `ScrollTrigger.refresh()`.
+- Row reveal uses `start: "top-=100% bottom"` / `end` equal (a one-shot trigger),
+  `toggleActions: "none play none reset"`.
+- Reduced motion: every animation checks
+  `matchMedia("(prefers-reduced-motion: reduce)")` and returns early; CSS also
+  collapses all durations. New motion must do the same.
+
+### 5.5 Lenis smooth scroll
+
+- Singleton created in `SmoothScroll` with **only** `{ smoothWheel: true }`.
+- `gsap.ticker.add(raf)` drives Lenis; `gsap.ticker.lagSmoothing(0)`.
+- `hoverStore.scroll` / `.scrollVelocity` are updated on Lenis scroll.
+- `lenis.stop()` / `.start()` in `WorkDialog` while the sheet is open.
+- `scrollToTop()` (Footer) uses Lenis when available, native smooth otherwise.
+- Disabled entirely under reduced motion (native scroll then).
+- HTML hooks: `.lenis`, `.lenis-smooth`, `.lenis-stopped` are styled in CSS —
+  don't remove those rules.
+
+### 5.6 Preloader gate (critical for hero edits)
+
+- `Preloader` plays a 4-step counter (`10/0.75s`, `35/0.6s`, `70/1s`,
+  `100/0.9s`) on `custom-loader`, fades the black background over 2s, wipes the
+  bar and cluster, scrambles in the small labels, then `finish()`:
+  - `sessionStorage.setItem("preloaded","1")`
+  - `document.documentElement.dataset.ready = "1"`
+  - dispatches `window` event **`app:ready`** (async, 0ms timeout)
+  - unmounts itself.
+- On later loads in the same tab/session, it short-circuits with a 0.35s fade.
+- Reduced motion also short-circuits.
+- `Hero` sets its initial hidden state, then waits:
+  `if (document.documentElement.dataset.ready === "1") run(); else addEventListener("app:ready", run, {once:true})`.
+- **Any new intro animation must use the same gate**, or it will play behind the
+  loader. Never `await` the loader in a server component.
+- The preloader is `position: fixed; z-[100000]`; the custom cursor is z-200 and
+  grain z-60 — keep new overlays below 100000 and above the right layers.
+
+### 5.7 Three.js / WebGL
+
+- `WebGLStage`: fixed, `pointer-events-none`, `-z-10`, canvas fills viewport;
+  boots after idle; on failure adds `.no-webgl` to `<html>` (CSS gradient
+  remains); disposes scene on unmount.
+- `FogScene`: orthographic full-screen plane, raw GLSL fbm noise; uniforms
+  `uRes`, `uTime`, `uPointer`, `uPointerStrength`, `uScroll`, `uTheme`, `uIntro`.
+  DPR clamped to 1 on mobile, 1.35 desktop; `OCTAVES` 3 mobile / 4 desktop.
+- Performance watchdog: after 90 frames, if the average frame > 24ms, it drops
+  pixel ratio to 1 once.
+- Pauses the RAF loop on `document.hidden`, resumes on visibility.
+- Pointer/scroll data flows through `lib/store.ts` (`hoverStore`) — deliberately
+  outside React so pointer movement never re-renders. Don't lift this into state.
+- Theme: the shader reads `document.documentElement.dataset.theme` each frame and
+  eases `uTheme` over ~1s with a quadratic in/out; CSS does the same transition.
+- Adding 3D: prefer a new class like `FogScene` with `start()`/`dispose()`, lazy
+  import it, and follow the same DPR/visibility/reduced-motion rules. Do not add
+  React Three Fiber.
+
+### 5.8 Work index, hover preview, dialog
+
+- Rows are `<article class="work-row">` with a real `<button class="absolute inset-0">`
+  overlay for keyboard/AT (z-10). Visible content is `aria-hidden`-safe.
+- Titles are manually split per character into two stacked rows
+  (`.work-title-row` + `.work-title-clone`); hover/focus rolls up with
+  `yPercent -110` and a `0.06` stagger over `0.8s`, scrubbed via
+  `tweenTo("end")` / `tweenTo(0)` with `expo.out`. Both `mouseenter/leave` and
+  `focusin/out` drive it.
+- `HoverPreview` is desktop-pointer only (`(hover: none)` returns early), fixed,
+  `pointer-events-none`, z-95, follows the cursor with a 0.16 lerp and slight
+  tilt; hides on scroll and when the dialog opens.
+- `WorkDialog` is a bottom sheet: `yPercent 102 → 0` (0.95s expo.out), backdrop
+  fade, `Escape` closes, focus moves to close and is restored, Lenis stops/starts.
+  It is conditional (`{active && ...}`); all cleanup lives in the effect.
+- Canvas plates: `ProjectPlate` draws `drawWorkTexture(canvas, project, index)`
+  (gradient + blooms + editorial rules + oversized initial + index/year + grain)
+  and redraws after `document.fonts.ready`. `hue` is the only colour input.
+
+### 5.9 Theme system
+
+- Source of truth: `document.documentElement.dataset.theme` = `"fog" | "ink"`.
+- Boot script in `app/layout.tsx`: stored `localStorage.theme` wins, else
+  `prefers-color-scheme`.
+- `ThemeProvider` reads the dataset on mount, exposes `{theme, toggle}` through
+  context, writes `localStorage` and ignores toggles for 1s (debounce).
+- CSS tokens switch on `[data-theme="ink"]`; `html` transitions background/colour
+  over 1s; the fog shader crossfades to match.
+- Add new colours as tokens in **both** `:root` and `[data-theme="ink"]`, then map
+  them in `@theme inline` if you want utilities. Never hardcode hex in components.
+- Minimum contrast is intentional (dark ink on fog). Check contrast before
+  lightening `--c-muted` or `--c-fg`.
+
+### 5.10 Layout & responsive gotchas
+
+- `--grid-margin` is 24px on every breakpoint; `--grid-gutter` 10px → 24px at
+  `tab`. Sections use `px-[var(--grid-margin)]`.
+- Work index uses `tab:grid-cols-[35fr_25fr_25fr_25fr_10fr]` (title, award 1,
+  award 2, year, view). Changing the number of columns requires editing both the
+  header row and each article row.
+- Footer is `grid-cols-2` → `tab:grid-cols-3` → `desktop:grid-cols-7`.
+- Hero uses `svh` units and `min-h-svh`; mobile browser chrome resizing is why
+  `ScrollTrigger.config({ ignoreMobileResize: true })` exists.
+- The hero `useLayoutEffect` "fit" scales the whole `h1` down if the widest word
+  exceeds the column, and re-runs on `document.fonts.ready` and resize. Keep
+  `.hero-word` wrappers when editing the headline markup.
+- `text-balance` is a local `@utility`, not the Tailwind class.
+
+### 5.11 Accessibility conventions
+
+- Visible headings have `sr-only` equivalents where the visual layout splits text
+  (`Hero` h1, `WorkList` dialog title).
+- Icon-only buttons have `aria-label`; decorative SVG/icons use `aria-hidden`.
+- Project rows expose a real button overlay, so no `onClick` on a `div`.
+- Dialog: `role="dialog"`, `aria-modal`, `aria-labelledby`, Escape, focus restore.
+- Ticker uses `aria-live="polite"` and `aria-hidden` on inactive items.
+- Cursor is hidden on coarse pointers via CSS and an early return.
+- Reduced motion is honoured in CSS and in every JS animation.
+
+### 5.12 "Do not break" checklist
+
+- [ ] No `md:` / `lg:` / `xl:` classes — use `tab:` / `desktop:`.
+- [ ] No hex colours in components; tokens only.
+- [ ] Don't hardcode px type sizes; use the `text-*` tokens.
+- [ ] Don't edit `content/projects.generated.ts`.
+- [ ] Don't add real markup to `studioCopy`; the studio name is auto-styled.
+- [ ] Don't use Dirtyline outside `.studio-mark`.
+- [ ] Keep `lib/gsap.ts` client-only and the plugin registration guarded.
+- [ ] Keep `useLayoutEffect` initial states (no flash of unstyled animation).
+- [ ] Keep `app:ready` gating for intro animations.
+- [ ] Keep effects idempotent under Strict Mode.
+- [ ] Keep reduced-motion early returns.
+- [ ] Don't move `data-theme` off `<html>`.
+- [ ] Don't import `three`/`FogScene` eagerly.
+- [ ] Keep the work-row overlay button for keyboard access.
+
+---
+
+## 6. Backend & cloud infrastructure
+
+### 6.1 API contract (`infra/worker/src/index.ts`)
+
+Base URL: `https://portfolio-visitor-counter.shabanshaikhit.workers.dev`
+
+| Request | Behaviour | Success body |
+| --- | --- | --- |
+| `POST /hit` | reads `views`, adds 1, writes back, returns new value | `200 {"count": 5}` |
+| `GET /count` | reads `views` without incrementing | `200 {"count": 5}` |
+| `OPTIONS *` | CORS preflight | `204`, empty body |
+| `GET /hit` or `POST /count` | wrong method on a known path | `405 {"error":"method_not_allowed"}` |
+| anything else | unknown route | `404 {"error":"not_found"}` |
+| KV throws | storage failure | `503 {"error":"counter_unavailable"}` |
+
+Implementation details:
+
+- Trailing slashes are normalised (`pathname.replace(/\/+$/, "") || "/"`).
+- `views` is stored as a **decimal string**; parsed with `parseInt`; invalid,
+  zero or negative parses to `0`.
+- All JSON responses: `content-type: application/json; charset=utf-8`,
+  `cache-control: no-store`, CORS headers, `Vary: Origin`.
+- CORS allow-list is exactly `https://shabanshaikh.me` and
+  `http://localhost:3000`. A request from any other origin still executes and
+  increments (CORS is enforced by the browser, not the Worker) but gets
+  `Access-Control-Allow-Origin: https://shabanshaikh.me` as a fallback.
+- No auth, no rate limiting, no bot detection.
+- Read-modify-write is **not atomic** (KV has no compare-and-swap), and KV reads
+  are eventually consistent, so simultaneous hits can lose an increment. Accepted
+  trade-off for a portfolio; a Durable Object would be exact.
+- The Worker type declarations (`CounterKV`) are local; that is deliberate so
+  `npx tsc -p infra/worker` works with no extra install.
+
+Local run (`infra/worker/wrangler.toml`): `main = "src/index.ts"`,
+`compatibility_date = "2025-06-01"`, observability enabled, KV block commented
+out. Paste `terraform output kv_namespace_id` into the commented block for
+`wrangler dev` against real data. Without the binding, KV calls throw → 503.
+
+### 6.2 `VisitorCount.tsx` client logic
+
+Path: `components/ui/VisitorCount.tsx` (client). Mounted as the last cell of the
+footer grid (`<VisitorCount />` after Colophon) and styled with the footer's
+`leading-[1.6]` + `text-muted` label pattern.
+
+```
+API_URL      = process.env.NEXT_PUBLIC_COUNTER_API_URL (trailing slashes stripped)
+SESSION_KEY  = "visitor-count:counted"
+```
+
+Flow:
+
+1. If `API_URL` is falsy → no request, render `null`.
+2. `alreadyCounted()` reads `sessionStorage[SESSION_KEY] === "1"`.
+3. Not counted → `POST {API_URL}/hit`; counted → `GET {API_URL}/count`.
+   Both with `headers: { Accept: "application/json" }`, `cache: "no-store"`.
+4. Non-2xx, non-numeric `count`, network error or CORS failure → return `null`,
+   render nothing. Never throws, never logs, never shows a placeholder.
+5. On success: set state and, for the first hit, write the session flag
+   (try/catch — private mode may throw).
+6. A module-level `pending` promise shares one request per page load. This makes
+   it safe under React Strict Mode (double effect) and App Router remounts;
+   a full reload resets the module and sessionStorage suppresses the extra POST.
+7. Number renders as `count.toLocaleString("en-US")` inside a
+   `suppressHydrationWarning` span.
+
+Failure modes to expect: env missing (nothing), Worker down (nothing), CORS
+origin not allow-listed (nothing), first hit succeeded but storage blocked
+(may POST again next load).
+
+### 6.3 Terraform (`infra/terraform`)
+
+`main.tf`
+
+- `required_version >= 1.5.0`; provider `cloudflare/cloudflare ~> 4.0`
+  (lock pins **4.52.11**).
+- `provider "cloudflare" { api_token = var.cloudflare_api_token }`.
+- `cloudflare_workers_kv_namespace.counter`: `account_id`, `title =
+  "${var.worker_name}-views"`.
+- `locals.worker_bundle = "${path.module}/../worker/dist/index.js"`;
+  `worker_source = try(file(local.worker_bundle), "")` so `terraform validate`
+  passes on a fresh clone.
+- `cloudflare_workers_script.counter`: `content = local.worker_source`,
+  `module = true`, `compatibility_date`, and a `kv_namespace_binding`
+  `{ name = "COUNTER_KV", namespace_id = cloudflare_workers_kv_namespace.counter.id }`.
+- `lifecycle.precondition`: fails plan with a clear message if the bundle is
+  missing/empty. **Terraform does not build the Worker** — build first.
+- Uses `cloudflare_workers_script` (not the deprecated
+  `cloudflare_worker_script`); same arguments, no warning on v4.52.
+
+`variables.tf`
+
+| Variable | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `cloudflare_api_token` | string, sensitive | — | required; Workers Scripts:Edit + Workers KV Storage:Edit |
+| `cloudflare_account_id` | string | — | `506dbc0a298b38bb44d968c295eb3dae` |
+| `worker_name` | string | `portfolio-visitor-counter` | validated lowercase script-name regex |
+| `compatibility_date` | string | `2025-06-01` | Worker runtime compat date |
+| `workers_subdomain` | string | `""` | only used for the URL outputs |
+
+`outputs.tf`
+
+- `worker_name` → deployed script name.
+- `kv_namespace_id` → `8f98c38e5f0c4864bd2965e0b9dc1841`.
+- `worker_url` → `https://<name>.<subdomain>.workers.dev`, or `null` when
+  `workers_subdomain` is unset.
+- `counter_api_url_hint` → URL string, with `<your-subdomain>` placeholder when
+  the subdomain was not supplied.
+
+State/lock:
+
+- State is **local** (`terraform.tfstate`, gitignored). It currently records the
+  namespace and script; the applied config did **not** pass `workers_subdomain`,
+  so `worker_url` output is `null` and the hint still shows the placeholder, even
+  though the live URL uses `shabanshaikhit`.
+- `.terraform.lock.hcl` is committed and pins provider 4.52.11 with checksums for
+  linux_amd64, windows_amd64, darwin_amd64, darwin_arm64 (so Linux CI init
+  verifies).
+- Changing `worker_name`/KV title can force replacement. Plan before applying;
+  the KV data would be lost with a new namespace.
+
+### 6.4 Build & deploy commands
+
+```powershell
+# 1. Build the Worker bundle Terraform uploads
+cd "D:\For Portfolio\Portfolio Sample 1\infra\worker"
+npm install
+npm run typecheck      # tsc --noEmit (standalone project)
+npm run build          # esbuild → dist/index.js (~1.9 KB ESM)
+
+# 2. Apply the infrastructure (account ID prefilled)
+cd "..\terraform"
+terraform init
+terraform apply -var="cloudflare_account_id=506dbc0a298b38bb44d968c295eb3dae"
+# Terraform prompts for var.cloudflare_api_token (hidden input).
+
+# 3. Read outputs
+terraform output -raw kv_namespace_id
+terraform output -raw counter_api_url_hint
+
+# 4. Point the frontend at the Worker (local + Vercel Production/Preview)
+#    NEXT_PUBLIC_COUNTER_API_URL=https://portfolio-visitor-counter.shabanshaikhit.workers.dev
+
+# 5. Redeploy the frontend (Vercel rebuild; env vars are build-time)
+```
+
+Optional URL-accurate outputs:
+
+```powershell
+terraform apply `
+  -var="cloudflare_account_id=506dbc0a298b38bb44d968c295eb3dae" `
+  -var="workers_subdomain=shabanshaikhit"
+```
+
+Token handling: never write a token into tracked files. Use the prompt or
+`$env:TF_VAR_cloudflare_api_token = (Read-Host -MaskInput)`. Terraform itself is
+**not installed system-wide** on this Windows machine (a temp copy exists at
+`C:\Users\Shaikh\AppData\Local\Temp\opencode\tf\terraform.exe` from earlier
+verification). Install with `winget install --id HashiCorp.Terraform -e`.
+
+### 6.5 GitHub Actions CI (`.github/workflows/ci.yml`)
+
+- Triggers: push/PR to `main`; `permissions: contents: read`; concurrency group
+  `ci-${{ github.ref }}` with cancel-in-progress.
+- `web` job (Node 20, npm cache): `npm ci` → `npx tsc --noEmit` →
+  `npm run build` with `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_COUNTER_API_URL`
+  from repo **Variables** (empty is fine).
+- `terraform` job (Terraform 1.9.8, `terraform_wrapper: false`,
+  `working-directory: infra/terraform`): `terraform fmt -check -recursive` →
+  `terraform init -backend=false -input=false` → `terraform validate -no-color`.
+  Init is mandatory: without it validate fails because the provider isn't
+  installed. `-backend=false` keeps CI read-only and credential-free.
+- **No deploy job.** Vercel deploys the frontend on push; Terraform is manual.
+- CI does **not** build or typecheck the Worker (root tsconfig excludes `infra`).
+  If you want that, add a job that runs `npm ci && npm run typecheck` in
+  `infra/worker`.
+- Vercel deploy is independent of CI: a red CI run does not block production.
+
+---
+
+## 7. Common modification recipes (copy-paste prompts)
+
+### 7.1 Add a Selected Work project
+
+Prompt template:
+
+> Add a project to this portfolio. Create `content/projects/<slug>.json` with:
+> slug `<slug>`, title `<Title>`, year `<YYYY>`, order `<n>`, tags `["<a>","<b>"]`,
+> awards `["<award or empty>", "<award or empty>", ""]`, hue `<0-360>`, blurb
+> `<one or two sentences>`. Do not edit `content/projects.generated.ts` or any
+> component. Then run `npm run content` and `npx tsc --noEmit`.
+
+Manual steps:
+
+1. Create `content/projects/my-project.json` (slug must match the filename
+   convention; lowercase + hyphens).
+2. `npm run content` (or just run dev/build, which do it automatically).
+3. Verify at `/#work`; the row uses `tags` pills, `awards[0..1]`, `year`, `hue`.
+4. Nothing else to change. The dialog reads `blurb`, all tags and all awards.
+
+### 7.2 Add a page/route
+
+> Add a new App Router page at `app/<route>/page.tsx`. It must be a server
+> component that imports `Header`/`Footer` (or a minimal layout) and uses the
+> `@/` alias. Any animation must be inside a `"use client"` child and must check
+> `prefers-reduced-motion`. Export `metadata` with a title and description that
+> use `SITE_NAME`/`SITE_URL` from `lib/site-meta.ts`. Do not add `md:`/`lg:`
+> classes; use `tab:`/`desktop:`.
+
+Notes:
+
+- Global providers (`ThemeProvider`, `SmoothScroll`, `CustomCursor`) live in the
+  root layout and apply automatically.
+- The WebGL fog and preloader are mounted in `app/page.tsx`, **not** the layout,
+  so new routes have neither unless you add them.
+- Heavy client libs (`three`, GSAP) must only be reached from client components.
+- If the route should be indexed, update `app/sitemap.ts`.
+- The root layout metadata uses a `%s — Shaban Shaikh` template.
+
+### 7.3 Update the Worker API
+
+> Add `<METHOD> /<path>` to the Cloudflare Worker in `infra/worker/src/index.ts`.
+> Keep the existing CORS helper and response shape. Add it inside the `try`
+> block before the 405 fallback, validate the method, and return JSON with
+> `no-store`. If the frontend needs it, update `components/ui/VisitorCount.tsx`
+> (or a new client component) with silent failure handling. Then run
+> `npm run typecheck && npm run build` in `infra/worker`, and redeploy with
+> `terraform apply` (Terraform does not rebuild).
+
+Checklist:
+
+- Add/modify the origin allow-list if a new host calls it.
+- Keep `{ count: number }` for the counter; if the shape changes, update both
+  sides plus this doc.
+- KV: key names are plain strings; values must be strings.
+- Rebuild `dist/index.js` **before** `terraform apply`, or the old bundle ships.
+- Worker changes are not covered by CI; test manually with `curl`/`Invoke-WebRequest`
+  including an `OPTIONS` preflight.
+- If you switch to per-key counters or atomicity matters, migrate to a Durable
+  Object; KV read-modify-write is racy.
+
+### 7.4 Change the theme
+
+> Restyle the site by editing tokens in `app/globals.css`: update `:root` (fog)
+> and `[data-theme="ink"]` together, keep the 1s html transition, map any new
+> colour through `@theme inline`, and update `FogScene`'s `fogCenter/fogEdge/
+> inkCenter/inkEdge` constants if the background should match. Do not hardcode
+> hex values in components.
+
+Rules:
+
+- Both themes must remain readable; check muted/line contrast.
+- The fog shader has its own colour constants; CSS-only changes will drift from
+  the WebGL background.
+- Font swaps: replace the `@font-face` URLs and `--font-display`/`--font-mono`;
+  never commit proprietary files.
+- Type scale changes ripple everywhere; keep the `svw` + `max()` desktop clamps.
+
+### 7.5 Add a CMS-editable field
+
+> Add `<field>` to the site/project content. Do it in three places: the JSON file,
+> the `Site`/`Project` type in `lib/content.ts`, and the matching collection in
+> `public/admin/config.yml` with a label/hint/widget. Then render it in the
+> relevant component. Run `npx tsc --noEmit` and `npm run build`.
+
+Order matters: without the type, TS will reject access; without the CMS field,
+Sveltia drops the value on the next save; without JSON data, the field is
+undefined (add a fallback in the component if optional).
+
+### 7.6 Add real project images/links (currently absent)
+
+> Add an optional `image` (or `url`) field to `Project`: update the interface,
+> the project JSON files, and `public/admin/config.yml` (widget `image` with
+> `media_folder: public/uploads`). Render it in `ProjectPlate`/`WorkDialog` with
+> `next/image`, and keep the procedural plate as the fallback when the field is
+> missing. Do not delete `lib/workTextures.ts`.
+
+Watch out: `next/image` requires either a static import or configured
+`images.remotePatterns` for remote URLs. Uploaded files land in `public/uploads`
+(which doesn't exist yet). The existing plates are generated because the site
+intentionally ships no project imagery.
+
+### 7.7 Change footer columns
+
+> The footer meta grid in `components/layout/Footer.tsx` has 7 cells
+> (`desktop:grid-cols-7`). If you add a cell, bump the desktop column count and
+> consider `tab:grid-cols-4`; keep `text-xxs`, `leading-[1.6]`, and the
+> `text-muted` label pattern. Re-run `npx tsc --noEmit` and `npm run build`.
+
+### 7.8 Change the counter behaviour
+
+> Edit `components/ui/VisitorCount.tsx`. Keep: missing-env/network failure ⇒
+> render `null`; one POST per browser session via
+> `sessionStorage["visitor-count:counted"]`; `GET /count` afterwards; a single
+> shared request per page load; no hydration mismatch. If the API base changes,
+> update `NEXT_PUBLIC_COUNTER_API_URL` in Vercel (build-time) and redeploy.
+
+---
+
+## 8. SEO, metadata, icons, admin
+
+- `lib/site-meta.ts`: `SITE_URL` (env override), `SITE_NAME`, `SITE_TITLE`,
+  `SITE_TAGLINE`.
+- `app/layout.tsx`: metadata (title template, description, keywords, canonical
+  `/`, icons, OpenGraph, Twitter), `viewport.themeColor` (fog `#e8e5df`, ink
+  `#050505`), theme boot script, and two JSON-LD blocks (`Person`, `WebSite`).
+- `app/sitemap.ts`: one URL (`SITE_URL`), `monthly`, priority 1.
+- `app/robots.ts`: allow `/`, disallow `/admin`, sitemap + host from `SITE_URL`.
+- `next.config.ts`:
+  - `reactStrictMode: true`, `poweredByHeader: false`.
+  - Rewrites `/admin` and `/admin/` → `/admin/index.html`.
+  - `X-Robots-Tag: index, follow` site-wide (overrides Vercel's `.vercel.app`
+    noindex) and `noindex, nofollow` for `/admin` and `/admin/:path*`.
+- Icons: `app/icon.svg` is master art; `app/favicon.ico`, `app/apple-icon.png`,
+  and `public/icons/v2/*` (48/96/144/192/512). Regenerate at 1024px and downscale
+  (Lanczos); rendering text at small sizes causes colour fringing that Google
+  caches. SERP icons update on crawler schedules, not instantly.
+- `public/og.png` (1200×630) is the social preview. Its local rebuild workflow
+  (`ref/og.html` + `node ref/og-shot.mjs`) lives in gitignored `ref/`.
+- Admin: `public/admin/index.html` loads Sveltia from unpkg; `config.yml` points
+  at `22shaban/my-portfolio@main`. Token login only; no OAuth worker. The panel
+  is `noindex` via meta + headers, and `/admin` is rewritten, not a React route.
+
+---
+
+## 9. Verification playbook
+
+```powershell
+# Frontend
+npx tsc --noEmit                 # must be silent (clean)
+npm run build                    # prebuild regenerates content; 9 prerendered pages / 6 routes
+
+# Worker (standalone project)
+npx tsc --noEmit -p infra/worker
+cd infra/worker; npm run build   # writes dist/index.js
+
+# Terraform (requires terraform on PATH + init once)
+cd infra/terraform
+terraform fmt -check -recursive
+terraform init -backend=false -input=false
+terraform validate
+
+# Live counter
+Invoke-WebRequest https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count -UseBasicParsing
+Invoke-WebRequest https://portfolio-visitor-counter.shabanshaikhit.workers.dev/hit -Method Options `
+  -Headers @{ Origin='https://shabanshaikh.me' } -UseBasicParsing   # 204 + CORS
+```
+
+Known failure modes:
+
+| Symptom | Cause / fix |
+| --- | --- |
+| `npm run lint` prompts for setup | No ESLint config exists; use tsc + build instead |
+| Build fails on a project JSON | `build-content.mjs` needs `slug` + `title`, valid JSON |
+| `npm run dev` shows old projects | Content script runs on predev; rerun `npm run content` |
+| Hero animation plays behind loader | You didn't gate on `app:ready` / `dataset.ready` |
+| Layout shifts / flash on load | Initial GSAP state must be set in `useLayoutEffect` |
+| `document is not defined` at build | `lib/gsap.ts` (or GSAP) imported by a server component |
+| Three.js bloats first paint | Keep the dynamic import + idle boot in `WebGLStage` |
+| Counter shows nothing | Env missing, Worker down, origin not allow-listed, or count not numeric |
+| Counter increments twice locally | Strict Mode; the shared `pending` promise prevents this — don't remove it |
+| `terraform validate` fails on a fresh clone | Run `terraform init -backend=false` first |
+| `terraform apply` complains about the bundle | Build `infra/worker` first (`try(file(...))` → `""` → precondition) |
+| `terraform apply` uploads stale code | Terraform doesn't build; rerun `npm run build` then apply |
+| CI Terraform fails on checksums | Lock file is platform-specific; regenerate with `terraform providers lock -platform=...` |
+
+---
+
+## 10. File → responsibility quick index
+
+| If you need to change… | Edit |
+| --- | --- |
+| Any global copy | `content/site.json` |
+| A project | `content/projects/*.json` |
+| Project ordering/imports | `scripts/build-content.mjs` (logic); never the generated file |
+| Hero layout/markup/motion | `components/hero/Hero.tsx` + `.hero-*` rules in `globals.css` |
+| Ticker speed/copy | `StatusTicker.tsx` (interval) + `site.ticker` |
+| About tokens | `About.tsx` + `site.intro*` |
+| Interlude grid | `Interlude.tsx` + `site.interlude` |
+| Studio accent wrapping | `Studio.tsx` (`StudioCopy`) |
+| Confidential card | `ConfidentialCard.tsx` + `site.confidential` |
+| Header progress/socials | `Header.tsx` |
+| Footer cells/copy | `Footer.tsx` |
+| Preloader timings | `Preloader.tsx` (+ `README.md` motion inventory) |
+| Lenis setup | `SmoothScroll.tsx` |
+| Theme behaviour | `ThemeProvider.tsx` + `globals.css` tokens + `FogScene.ts` |
+| Cursor | `CustomCursor.tsx` |
+| Grid overlay | `GridToggle.tsx` |
+| Scroll reveal | `Reveal.tsx` |
+| Work rows/titles/hover | `WorkList.tsx` + `.work-*` CSS |
+| Work dialog | `WorkDialog.tsx` |
+| Project art | `lib/workTextures.ts` |
+| Fog shader | `FogScene.ts`; boot in `WebGLStage.tsx` |
+| Metadata/JSON-LD | `app/layout.tsx`, `lib/site-meta.ts` |
+| Robots/sitemap | `app/robots.ts`, `app/sitemap.ts` |
+| Rewrites/headers | `next.config.ts` |
+| CMS fields | `public/admin/config.yml` (+ JSON + types) |
+| Counter API | `infra/worker/src/index.ts` |
+| Counter client | `components/ui/VisitorCount.tsx` |
+| Infrastructure | `infra/terraform/*.tf` |
+| CI | `.github/workflows/ci.yml` |
+
+---
+
+*End of PROJECT_CONTEXT. If a fact here disagrees with the code, the code wins —
+update this file in the same change.*
