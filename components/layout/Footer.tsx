@@ -70,7 +70,7 @@ export default function Footer() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-[var(--grid-gutter)] gap-y-[2.2em] text-xxs tab:grid-cols-3 desktop:grid-cols-6">
+      <div className="grid grid-cols-2 gap-x-[var(--grid-gutter)] gap-y-[2.2em] text-xxs tab:grid-cols-3 desktop:grid-cols-7">
         <div className="flex items-start gap-[0.9em]">
           <button
             type="button"
