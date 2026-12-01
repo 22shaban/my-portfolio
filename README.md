@@ -127,6 +127,9 @@ lib/
   content.ts            typed wrapper around the JSON — components import this
   store.ts              pointer/scroll state shared with the fog loop
   workTextures.ts       procedural project art (Canvas2D, no assets)
+infra/
+  worker/               visitor counter Worker (POST /hit, GET /count) + wrangler.toml
+  terraform/            Cloudflare KV namespace + Worker script, bound as COUNTER_KV
 ```
 
 ---
@@ -236,6 +239,81 @@ NEXT_PUBLIC_SITE_URL = https://shabanshaikh.me
 Social preview image: `public/og.png` (1200×630). Regenerate it by editing
 `ref/og.html` and running `node ref/og-shot.mjs` — those two files are local
 research artifacts and are not committed.
+
+---
+
+## Visitor counter (zero-cost backend)
+
+Frontend hosting is unchanged: Vercel builds and serves the Next.js app. Only
+the visitor count lives off-platform, on Cloudflare's free tier (Workers +
+Workers KV). No database, no server, no monthly bill.
+
+```
+Browser (shabanshaikh.me)
+  │  first load of the session  ──POST /hit──▶  Worker ──▶ KV["views"] += 1
+  │  reloads                    ──GET  /count─▶  Worker ──▶ KV["views"]
+  ▼
+Footer → components/ui/VisitorCount.tsx
+```
+
+| Piece | Path | What it does |
+| --- | --- | --- |
+| Worker | `infra/worker/src/index.ts` | `POST /hit` increments and returns `{ count }`; `GET /count` reads without incrementing; CORS allow-list for `https://shabanshaikh.me` and `http://localhost:3000` |
+| Worker config | `infra/worker/wrangler.toml` | local `wrangler dev` / manual deploy only — production is Terraform |
+| Infrastructure | `infra/terraform/` | creates the KV namespace and uploads the Worker bundle with the `COUNTER_KV` binding |
+| UI | `components/ui/VisitorCount.tsx` | footer cell; one `POST /hit` per browser session via `sessionStorage`, `GET /count` afterwards |
+| CI | `.github/workflows/ci.yml` | `npm ci`, `tsc --noEmit`, `npm run build`, plus `terraform fmt -check` / `terraform validate` |
+
+### Wiring the frontend
+
+The footer reads `NEXT_PUBLIC_COUNTER_API_URL` (the Worker origin, no trailing
+slash). Set it in `.env.local` and in the Vercel project (Production and
+Preview):
+
+```
+NEXT_PUBLIC_COUNTER_API_URL = https://portfolio-visitor-counter.<subdomain>.workers.dev
+```
+
+If the variable is missing or the request fails, `VisitorCount` renders nothing
+— the rest of the footer is unaffected.
+
+### Deploying the counter
+
+```bash
+cd infra/worker
+npm install
+npm run typecheck
+npm run build            # esbuild → infra/worker/dist/index.js (Terraform uploads this)
+
+cd ../terraform
+terraform init
+terraform plan  -var="cloudflare_account_id=<account-id>"
+terraform apply -var="cloudflare_account_id=<account-id>" \
+                -var="workers_subdomain=<workers-dev-subdomain>"
+
+terraform output -raw counter_api_url_hint   # → NEXT_PUBLIC_COUNTER_API_URL
+```
+
+`cloudflare_api_token` is supplied through Terraform's prompt or
+`TF_VAR_cloudflare_api_token` and is never written to the repo. (The provider
+config sets it explicitly, so `CLOUDFLARE_API_TOKEN` alone is not used.) The
+token needs
+*Workers Scripts: Edit* and *Workers KV Storage: Edit* on the account. The
+namespace id is printed by `terraform output kv_namespace_id` — paste it into
+`infra/worker/wrangler.toml` (the block is commented out by default) if you want
+`wrangler dev` against the real data.
+
+Notes:
+
+- Terraform state is local and gitignored. Move it to a remote backend (R2,
+  S3, Terraform Cloud) before more than one person applies changes.
+- Workers KV is eventually consistent, so two `POST /hit` calls in the same
+  instant can lose an increment. That is fine for a view counter; a Durable
+  Object would be the exact alternative, at the cost of more setup.
+- The Worker free tier covers 100k requests/day, far above a portfolio's needs.
+- `infra/` is excluded from the Next.js TypeScript project (`tsconfig.json`);
+  the Worker has its own `infra/worker/tsconfig.json` and is checked with
+  `npm run typecheck` inside `infra/worker`.
 
 ---
 

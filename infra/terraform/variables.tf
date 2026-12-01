@@ -1,0 +1,33 @@
+variable "cloudflare_api_token" {
+  description = "Cloudflare API token with Workers Scripts:Edit and Workers KV Storage:Edit on the account."
+  type        = string
+  sensitive   = true
+}
+
+variable "cloudflare_account_id" {
+  description = "Cloudflare account id that owns the Worker and KV namespace."
+  type        = string
+}
+
+variable "worker_name" {
+  description = "Name of the Worker script on Cloudflare (also its workers.dev subdomain)."
+  type        = string
+  default     = "portfolio-visitor-counter"
+
+  validation {
+    condition     = can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.worker_name))
+    error_message = "worker_name must be a lowercase Workers script name (letters, digits, hyphens)."
+  }
+}
+
+variable "compatibility_date" {
+  description = "Workers runtime compatibility date for the deployed script."
+  type        = string
+  default     = "2025-06-01"
+}
+
+variable "workers_subdomain" {
+  description = "Optional workers.dev subdomain (e.g. \"shaban\"), used only to build the worker_url output."
+  type        = string
+  default     = ""
+}

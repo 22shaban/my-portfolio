@@ -1,0 +1,18 @@
+{
+  "name": "portfolio-visitor-counter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-cost visitor counter worker for shabanshaikh.me",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "build": "esbuild src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.0.0"
+  }
+}

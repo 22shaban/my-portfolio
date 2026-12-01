@@ -1,0 +1,17 @@
+# Local `wrangler dev` / `wrangler deploy` config for the visitor counter.
+#
+# Production is provisioned by Terraform (infra/terraform), which creates the KV
+# namespace and uploads the built script. The namespace id below is intentionally
+# a placeholder: either run `wrangler dev` with the block commented out or paste
+# the id Terraform prints (`terraform output kv_namespace_id`).
+
+name = "portfolio-visitor-counter"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+
+[observability]
+enabled = true
+
+# [[kv_namespaces]]
+# binding = "COUNTER_KV"
+# id = "00000000000000000000000000000000"

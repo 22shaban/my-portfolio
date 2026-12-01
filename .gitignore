@@ -37,3 +37,12 @@ qa/
 
 # build/start logs
 *.log
+
+# terraform / infra
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+crash.*.log
+infra/worker/dist/
