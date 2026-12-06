@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getMonitorStatus } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getMonitorStatus, refreshMonitorStatus } from "./api";
+import { RefreshIcon } from "@/components/ui/icons";
 import type {
   CheckSample,
   MonitorStatus,
@@ -15,6 +16,20 @@ const OVERALL_LABEL: Record<OverallStatus, string> = {
   down: "Major outage",
   unknown: "Status unknown",
 };
+
+/**
+ * Human titles for the URLs the monitor probes. Unknown targets fall back to
+ * their hostname, so adding a probe to the Worker never needs a component edit.
+ */
+const TARGET_TITLES: Record<string, string> = {
+  "https://shabanshaikh.me": "Portfolio frontend",
+  "https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count":
+    "Edge visitor API",
+  "https://github.com/22shaban": "GitHub profile",
+};
+
+/** Minimum time the refresh button stays busy so its state is perceptible. */
+const REFRESH_MIN_MS = 420;
 
 type Stamp = { day: string; month: string; year: string; time: string };
 
@@ -59,6 +74,12 @@ function formatTimestamp(iso: string | null): string {
   return `${utc.day} ${utc.month} ${utc.year}, ${utc.time} UTC · ${ist.time} IST`;
 }
 
+function formatIstTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return `${stamp(date, "Asia/Kolkata").time} IST`;
+}
+
 function formatUptime(value: number | null): string {
   return value === null ? "—" : `${value.toFixed(1)}%`;
 }
@@ -69,6 +90,11 @@ function formatLatency(value: number | null): string {
 
 function hostname(target: string): string {
   return target.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+}
+
+function targetTitle(target: string): string {
+  const key = target.replace(/\/+$/, "").toLowerCase();
+  return TARGET_TITLES[key] ?? hostname(target);
 }
 
 function overallTone(status: OverallStatus): string {
@@ -87,7 +113,34 @@ function targetLabel(target: TargetStatus): string {
   return target.latest.ok ? "Operational" : "Down";
 }
 
+function slotLabel(check: CheckSample | null, index: number): string {
+  const position = `Check ${index + 1} of 24`;
+  if (!check) return `${position}: no sample recorded`;
+  const status = check.status || "no response";
+  return `${position}, ${formatIstTime(check.checked_at)}: ${check.latency_ms} ms, HTTP ${status}`;
+}
+
+function TooltipReadout({ check }: { check: CheckSample | null }) {
+  if (!check) {
+    return <span className="text-muted">No sample</span>;
+  }
+
+  return (
+    <>
+      <span className="text-fg">{check.latency_ms} ms</span>
+      <span className="px-[0.35em] text-muted">·</span>
+      <span className={check.ok ? "text-ok" : "text-down"}>
+        HTTP {check.status || "—"}
+      </span>
+      <span className="px-[0.35em] text-muted">·</span>
+      <span className="text-muted">{formatIstTime(check.checked_at)}</span>
+    </>
+  );
+}
+
 function UptimeStrip({ checks }: { checks: CheckSample[] }) {
+  const [active, setActive] = useState<number | null>(null);
+
   const recent = checks.slice(-24);
   const down = recent.filter((check) => !check.ok).length;
   const offset = 24 - recent.length;
@@ -101,20 +154,46 @@ function UptimeStrip({ checks }: { checks: CheckSample[] }) {
       : "No checks recorded yet";
 
   return (
-    <div
-      className="mt-[1.2em] flex h-[1.2em] items-stretch gap-[2px]"
-      role="img"
-      aria-label={label}
-    >
-      {slots.map((check, index) => (
-        <span
-          key={index}
-          aria-hidden="true"
-          className={`min-w-0 flex-1 rounded-[1px] ${
-            check === null ? "bg-line" : check.ok ? "bg-ok" : "bg-down"
-          }`}
-        />
-      ))}
+    <div className="mt-[1.1em]">
+      {/* The readout gets its own reserved line: it never floats over the URL
+          above and can never push a 390px viewport sideways. Screen readers
+          already get the same detail from each bar's aria-label. */}
+      <p
+        className="flex h-[1.1em] items-center justify-end text-[10px] leading-none tracking-[0.02em]"
+        aria-hidden="true"
+      >
+        {active === null ? (
+          <span className="text-muted">Hover a bar for detail</span>
+        ) : (
+          <TooltipReadout check={slots[active] ?? null} />
+        )}
+      </p>
+
+      <div
+        className="mt-[0.45em] flex h-[1.2em] items-stretch gap-[2px]"
+        role="group"
+        aria-label={label}
+      >
+        {slots.map((check, index) => (
+          <button
+            key={index}
+            type="button"
+            tabIndex={0}
+            aria-label={slotLabel(check, index)}
+            onMouseEnter={() => setActive(index)}
+            onMouseLeave={() => setActive(null)}
+            onFocus={() => setActive(index)}
+            onBlur={() => setActive(null)}
+            className={`min-w-0 flex-1 rounded-[1px] ${
+              check === null ? "bg-line" : check.ok ? "bg-ok" : "bg-down"
+            } ${
+              active === index
+                ? "outline outline-1 outline-offset-2 outline-fg"
+                : ""
+            }`}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -122,8 +201,12 @@ function UptimeStrip({ checks }: { checks: CheckSample[] }) {
 export default function StatusDashboard() {
   const [data, setData] = useState<MonitorStatus | null>(null);
   const [settled, setSettled] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const mountedRef = useRef(true);
+  const refreshingRef = useRef(false);
 
   useEffect(() => {
+    mountedRef.current = true;
     let active = true;
 
     void getMonitorStatus().then((result) => {
@@ -134,7 +217,32 @@ export default function StatusDashboard() {
 
     return () => {
       active = false;
+      mountedRef.current = false;
     };
+  }, []);
+
+  const onRefresh = useCallback(async () => {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    setRefreshing(true);
+
+    const started = Date.now();
+    const result = await refreshMonitorStatus();
+    const elapsed = Date.now() - started;
+
+    // A local Worker answers in milliseconds; hold the loading state briefly so
+    // the button visibly responds instead of flickering.
+    if (elapsed < REFRESH_MIN_MS) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, REFRESH_MIN_MS - elapsed),
+      );
+    }
+
+    if (!mountedRef.current) return;
+    if (result) setData(result);
+    setSettled(true);
+    setRefreshing(false);
+    refreshingRef.current = false;
   }, []);
 
   // The server and the first client render both show this branch, so no
@@ -155,6 +263,19 @@ export default function StatusDashboard() {
           The monitor API did not answer, so this page shows nothing rather than
           a stale or invented state.
         </p>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          aria-busy={refreshing}
+          className="mt-[1.2em] inline-flex items-center gap-[0.55em] border border-line bg-panel px-[0.9em] py-[0.55em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg disabled:opacity-70"
+          data-cursor="REFRESH"
+        >
+          <RefreshIcon
+            className={`h-[1em] w-[1em] ${refreshing ? "animate-spin" : ""}`}
+          />
+          {refreshing ? "Refreshing" : "Refresh"}
+        </button>
       </div>
     );
   }
@@ -172,14 +293,29 @@ export default function StatusDashboard() {
           </h2>
         </div>
 
-        <p
-          className="text-xxs leading-[1.6] text-muted tab:text-right"
-          suppressHydrationWarning
-        >
-          {data.targets_up}/{data.targets_total} targets reachable
-          <br />
-          generated {formatTimestamp(data.generated_at)}
-        </p>
+        <div className="flex flex-col items-start gap-[0.9em] tab:items-end">
+          <p
+            className="text-xxs leading-[1.6] text-muted tab:text-right"
+            suppressHydrationWarning
+          >
+            {data.targets_up}/{data.targets_total} targets reachable
+            <br />
+            generated {formatTimestamp(data.generated_at)}
+          </p>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            aria-busy={refreshing}
+            className="inline-flex items-center gap-[0.55em] border border-line bg-panel px-[0.9em] py-[0.55em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg disabled:opacity-70"
+            data-cursor="REFRESH"
+          >
+            <RefreshIcon
+              className={`h-[1em] w-[1em] ${refreshing ? "animate-spin" : ""}`}
+            />
+            {refreshing ? "Refreshing" : "Refresh"}
+          </button>
+        </div>
       </div>
 
       {data.targets.map((target) => (
@@ -189,7 +325,7 @@ export default function StatusDashboard() {
         >
           <div className="flex flex-wrap items-baseline justify-between gap-x-[1.2em] gap-y-[0.35em]">
             <h3 className="display min-w-0 break-words text-m">
-              {hostname(target.target)}
+              {targetTitle(target.target)}
             </h3>
             <span className={`text-xxs ${targetTone(target)}`}>
               {targetLabel(target)}
@@ -218,17 +354,12 @@ export default function StatusDashboard() {
             <div>
               <dt className="text-muted">Last status</dt>
               <dd className="mt-[0.25em] text-s">
-                {target.latest
-                  ? target.latest.status || "No response"
-                  : "—"}
+                {target.latest ? target.latest.status || "No response" : "—"}
               </dd>
             </div>
             <div>
               <dt className="text-muted">Last checked</dt>
-              <dd
-                className="mt-[0.25em] text-s"
-                suppressHydrationWarning
-              >
+              <dd className="mt-[0.25em] text-s" suppressHydrationWarning>
                 {formatTimestamp(target.latest?.checked_at ?? null)}
               </dd>
             </div>

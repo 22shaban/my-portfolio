@@ -121,15 +121,46 @@ export default function WorkDialog({ project, index, onClose }: Props) {
                 </dl>
               </div>
 
-              <a
-                href="#contact"
-                onClick={onClose}
-                className="mt-[2.4em] inline-flex w-max items-center gap-[0.6em] border border-fg px-[1.4em] py-[0.9em] text-xxs transition-colors duration-300 hover:bg-fg hover:text-base"
-                data-cursor="SAY HI"
-              >
-                Start a similar project
-                <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
-              </a>
+              <div className="mt-[2.4em]">
+                <a
+                  href="#contact"
+                  onClick={onClose}
+                  className="inline-flex w-max items-center gap-[0.6em] border border-fg px-[1.4em] py-[0.9em] text-xxs transition-colors duration-300 hover:bg-fg hover:text-base"
+                  data-cursor="SAY HI"
+                >
+                  Start a similar project
+                  <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
+                </a>
+
+                {project.liveUrl || project.repoUrl ? (
+                  <div className="mt-[0.7em] flex flex-wrap gap-[0.6em]">
+                    {project.liveUrl ? (
+                      <a
+                        href={project.liveUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-[0.5em] border border-line bg-panel px-[1em] py-[0.7em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg"
+                        data-cursor="VISIT"
+                      >
+                        Live site
+                        <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
+                      </a>
+                    ) : null}
+                    {project.repoUrl ? (
+                      <a
+                        href={project.repoUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-[0.5em] border border-line bg-panel px-[1em] py-[0.7em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg"
+                        data-cursor="VISIT"
+                      >
+                        Source code
+                        <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
         </div>

@@ -209,3 +209,15 @@ collections:
       - name: blurb
         label: Blurb
         widget: text
+
+      - name: liveUrl
+        label: Live site URL
+        widget: string
+        required: false
+        hint: Optional. Shows a LIVE SITE link at the bottom of the project dialog.
+
+      - name: repoUrl
+        label: Source code URL
+        widget: string
+        required: false
+        hint: Optional. Shows a SOURCE CODE link at the bottom of the project dialog.

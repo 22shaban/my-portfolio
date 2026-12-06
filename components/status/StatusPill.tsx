@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getMonitorStatus } from "./api";
 import { ArrowUpRight } from "@/components/ui/icons";
 import type { OverallStatus } from "./types";
@@ -45,7 +46,7 @@ export default function StatusPill() {
         : "bg-down";
 
   return (
-    <a
+    <Link
       href="/status"
       className="arrow-link text-xxs"
       data-cursor="STATUS"
@@ -59,6 +60,6 @@ export default function StatusPill() {
         Status
       </span>
       <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
-    </a>
+    </Link>
   );
 }

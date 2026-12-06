@@ -47,3 +47,13 @@ export function getMonitorStatus(): Promise<MonitorStatus | null> {
   pending ??= requestStatus();
   return pending;
 }
+
+/**
+ * Re-fetch on demand (the `/status` refresh button). Replaces the shared
+ * promise so a later `getMonitorStatus()` sees the fresh payload instead of
+ * the one from page load.
+ */
+export function refreshMonitorStatus(): Promise<MonitorStatus | null> {
+  pending = requestStatus();
+  return pending;
+}

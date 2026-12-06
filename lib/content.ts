@@ -44,6 +44,9 @@ export type Project = {
   awards: string[];
   hue: number;
   blurb: string;
+  /** Optional external links shown at the bottom of the work dialog. */
+  liveUrl?: string;
+  repoUrl?: string;
 };
 
 export const site = siteJson as Site;

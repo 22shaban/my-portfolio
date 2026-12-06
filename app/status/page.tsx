@@ -41,7 +41,7 @@ export default function StatusPage() {
       <Header />
       <main
         id="status"
-        className="min-h-svh px-[var(--grid-margin)] pb-[12svh] pt-[22svh]"
+        className="min-h-svh px-[var(--grid-margin)] pb-[12svh] pt-[max(22svh,128px)]"
       >
         <Link
           href="/"

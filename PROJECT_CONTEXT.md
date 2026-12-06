@@ -266,7 +266,7 @@ D:\For Portfolio\Portfolio Sample 1\
 ├── README.md                       shipped system docs (stack, CMS, deploy, counter, licences)
 ├── PROJECT_CONTEXT.md              master AI context reference (tracked copy)
 ├── app/
-│   ├── layout.tsx                  root layout: fonts preload, theme boot script, JSON-LD, providers
+│   ├── layout.tsx                  root layout: fonts, theme boot, JSON-LD, providers, shared WebGL
 │   ├── page.tsx                    single-page composition: Preloader, WebGL, Header, sections, Footer
 │   ├── globals.css                 ALL styling: Tailwind import, variants, tokens, fonts, components
 │   ├── robots.ts                   metadata route → /robots.txt (disallow /admin)
@@ -287,7 +287,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   └── StatusTicker.tsx        rotating site.ticker items every 3.8s (aria-live)
 │   ├── layout/
 │   │   ├── Header.tsx              fixed header: scroll progress, theme switch, socials + status link, contact
-│   │   └── Footer.tsx              CTA, marquee, 6-cell meta grid (no live telemetry)
+│   │   └── Footer.tsx              CTA, marquee, 6-cell meta grid, click-to-copy email
 │   ├── preloader/
 │   │   └── Preloader.tsx           binary loader; gates intro via sessionStorage + app:ready
 │   ├── providers/
@@ -300,11 +300,11 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   ├── Reveal.tsx              reusable ScrollTrigger masked reveal wrapper
 │   │   ├── ThemeSwitch.tsx         pill switch calling ThemeProvider.toggle
 │   │   ├── VisitorCount.tsx        hero visits readout (sessionStorage, silent fallback)
-│   │   └── icons.tsx               inline SVG icons (arrows, folder, grid, close, smiley, plane)
+│   │   └── icons.tsx               inline SVG icons (arrows, refresh, check, folder, grid, close, smiley, plane)
 │   ├── status/
 │   │   ├── api.ts                  shared no-store fetch + shape guard for /status JSON
 │   │   ├── types.ts                MonitorStatus / TargetStatus / CheckSample shapes
-│   │   ├── StatusDashboard.tsx     /status client dashboard: overall, uptime, latency, strips
+│   │   ├── StatusDashboard.tsx     /status client dashboard: titles, uptime readout, refresh
 │   │   └── StatusPill.tsx          header dot + status link (renders null on failure)
 │   ├── webgl/
 │   │   ├── WebGLStage.tsx          fixed canvas; lazily imports FogScene when idle
@@ -313,7 +313,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │       ├── WorkList.tsx            work index rows, char-roll titles, row reveal, dialog state
 │       ├── HoverPreview.tsx        lagging floating preview card (desktop pointer only)
 │       ├── ProjectPlate.tsx        canvas that draws a project's procedural plate
-│       └── WorkDialog.tsx          bottom-sheet project dialog (Escape, focus, Lenis stop)
+│       └── WorkDialog.tsx          bottom-sheet project dialog (Escape, focus, Lenis stop, optional live/repo links)
 ├── content/
 │   ├── site.json                   EVERY editable global string (hero → footer)
 │   ├── projects/                   6 placeholder project JSON files (one per project)
@@ -435,6 +435,8 @@ export type Project = {
   awards: string[];
   hue: number;
   blurb: string;
+  liveUrl?: string;
+  repoUrl?: string;
 };
 
 export const site = siteJson as Site;
@@ -500,7 +502,9 @@ export const nav = site.nav;
   "tags": ["Next.js", "WebGL", "GSAP"],
   "awards": ["Site of the Day", "Developer Award", ""],
   "hue": 28,
-  "blurb": "A wind-swept brand site with a real-time particle field, scroll-linked camera moves and a type system that stretches with the weather."
+  "blurb": "A wind-swept brand site with a real-time particle field, scroll-linked camera moves and a type system that stretches with the weather.",
+  "liveUrl": "https://northwind.example",
+  "repoUrl": "https://github.com/22shaban/northwind"
 }
 ```
 
@@ -516,8 +520,10 @@ Rules enforced by `scripts/build-content.mjs`:
   (`—` when empty); the dialog joins all non-empty awards with ` · `.
 - `hue` (0–360) colours the procedural canvas plate. **There are no project
   image assets.** `slug` is the React key and only needs to be stable/unique.
-- There is currently **no `links`, `url`, `repo` or `image` field**. See §7.6 for
-  how to add one safely.
+- `liveUrl` / `repoUrl` are **optional**. When present they render hairline
+  `LIVE SITE ↗` / `SOURCE CODE ↗` links at the bottom of `WorkDialog`. The six
+  shipped project JSON files intentionally omit them, so the dialog is unchanged.
+- There is still **no `image` field**. See §7.6 for images and links.
 
 ### 4.3 How to change X
 
@@ -569,7 +575,7 @@ Unknown `{tokens}` render literally.
 
 | Want to change | Edit | Notes |
 | --- | --- | --- |
-| Email | `site.json` → `email` | Used in footer CTA + footer column; header only links to `#contact` |
+| Email | `site.json` → `email` | Footer's two email buttons **copy to clipboard** (`navigator.clipboard`, legacy `execCommand`, then `mailto:` fallback) and flash `COPIED ✓` for 2s; header only links to `#contact` |
 | Socials | `site.json` → `socials[]` | Footer shows all; **header shows only the first two** (`slice(0, 2)`) |
 | Nav anchors | `site.json` → `nav[]` | Typed and exported as `nav`, but the current header/footer do not render it |
 | Footer blurb | `components/layout/Footer.tsx` | Hardcoded: "Planning something new?…" |
@@ -591,7 +597,7 @@ Unknown `{tokens}` render literally.
   interlude, studio, studioCopy, since, availability, email, location, timeZone,
   timeLabel, ticker, socials, nav, confidential.
 - Project fields: title, slug, order (int ≥1, default 10), year, tags, awards,
-  hue (0–360, default 210), blurb.
+  hue (0–360, default 210), blurb, liveUrl (optional), repoUrl (optional).
 
 **Golden rule:** a field only survives the CMS if it exists in **all three**:
 `content/*.json`, the `Site`/`Project` type in `lib/content.ts`, and
@@ -605,13 +611,16 @@ won't let you read it).
 ### 5.1 Composition
 
 `app/layout.tsx` (server) → `<html data-theme="fog" suppressHydrationWarning>` →
-`ThemeProvider` → `SmoothScroll` (null render) + `CustomCursor` + children.
+`ThemeProvider` → `SmoothScroll` (null render) + `CustomCursor` + `WebGLStage` +
+children.
+
+`WebGLStage` lives in the **root layout**, so `/` and `/status` share one canvas
+and the fog never remounts on client navigation.
 
 `app/page.tsx` (server) →
 
 ```
 <Preloader />        fixed z-[100000] loader, unmounts when done
-<WebGLStage />       fixed -z-10 canvas (lazy three.js)
 <Header />           fixed z-[100] progress + theme + socials + status + contact
 <main>
   <Hero /> <About /> <Interlude /> <Studio /> <WorkList />
@@ -619,16 +628,17 @@ won't let you read it).
 <Footer />
 ```
 
-Only one route exists (`/`). Metadata routes: `/robots.txt`, `/sitemap.xml`,
-`/icon.svg`, `/apple-icon.png`, `/favicon.ico`. `/admin` is a rewrite to a static
-HTML file, not a React route.
+Routes: `/` and `/status` (both share the layout, header, footer and canvas).
+Metadata routes: `/robots.txt`, `/sitemap.xml`, `/icon.svg`, `/apple-icon.png`,
+`/favicon.ico`. `/admin` is a rewrite to a static HTML file, not a React route.
 
 ### 5.2 Server vs client
 
 - Server components (no directive): `app/layout.tsx`, `app/page.tsx`,
   `About.tsx`, `Interlude.tsx`, `Studio.tsx`, `lib/content.ts` consumers.
-- Client (`"use client"`): Hero, StatusTicker, Preloader, WebGLStage, Header,
-  Footer, ConfidentialCard, all `ui/*` interactive files, all `work/*`.
+- Client (`"use client"`): Hero, StatusTicker, Preloader, WebGLStage (mounted in
+  `app/layout.tsx`), Header, Footer, ConfidentialCard, all `ui/*` interactive
+  files, all `work/*`.
 - `lib/gsap.ts` imports plugins and calls `registerPlugin` **only when
   `typeof window !== "undefined"`**, and is itself only imported by client
   components. Keep that guard; importing it into a server component can break
@@ -658,6 +668,9 @@ HTML file, not a React route.
   effect (fetch, counters, listeners, GSAP) must be idempotent or share a
   module-level promise/singleton. `VisitorCount` does this deliberately.
 - Don't render different markup based on `window` during the first render.
+- `StatusDashboard` only formats timestamps after the fetch settles, and the
+  uptime readout is inert markup until a hover/focus sets state — both keep
+  SSR/CSR output identical.
 
 ### 5.4 GSAP
 
@@ -683,6 +696,10 @@ Conventions:
   If you add sections that change height after mount, call `ScrollTrigger.refresh()`.
 - Row reveal uses `start: "top-=100% bottom"` / `end` equal (a one-shot trigger),
   `toggleActions: "none play none reset"`.
+- `Reveal` exposes `toggleActions` (default `none play none reset`). The footer
+  email block passes `play none none reset`: it is the last thing on the page and
+  a fast programmatic jump to the bottom can otherwise leave it clipped
+  (`inset(-50% 0% 150%)`), which also makes the copy button unclickable.
 - Reduced motion: every animation checks
   `matchMedia("(prefers-reduced-motion: reduce)")` and returns early; CSS also
   collapses all durations. New motion must do the same.
@@ -720,7 +737,8 @@ Conventions:
 
 ### 5.7 Three.js / WebGL
 
-- `WebGLStage`: fixed, `pointer-events-none`, `-z-10`, canvas fills viewport;
+- `WebGLStage`: mounted once in `app/layout.tsx` so every route shares the same
+  canvas; fixed, `pointer-events-none`, `-z-10`, canvas fills viewport;
   boots after idle; on failure adds `.no-webgl` to `<html>` (CSS gradient
   remains); disposes scene on unmount.
 - `FogScene`: orthographic full-screen plane, raw GLSL fbm noise; uniforms
@@ -752,6 +770,8 @@ Conventions:
 - `WorkDialog` is a bottom sheet: `yPercent 102 → 0` (0.95s expo.out), backdrop
   fade, `Escape` closes, focus moves to close and is restored, Lenis stops/starts.
   It is conditional (`{active && ...}`); all cleanup lives in the effect.
+  Optional `liveUrl`/`repoUrl` render hairline `LIVE SITE ↗` / `SOURCE CODE ↗`
+  links under the primary CTA; projects without them are unchanged.
 - Canvas plates: `ProjectPlate` draws `drawWorkTexture(canvas, project, index)`
   (gradient + blooms + editorial rules + oversized initial + index/year + grain)
   and redraws after `document.fonts.ready`. `hue` is the only colour input.
@@ -784,6 +804,12 @@ Conventions:
   exceeds the column, and re-runs on `document.fonts.ready` and resize. Keep
   `.hero-word` wrappers when editing the headline markup.
 - `text-balance` is a local `@utility`, not the Tailwind class.
+- The header's top-left scroll progress hides itself (`opacity`/`visibility`)
+  when `scrollHeight - innerHeight < 240px`, so short pages get a clean corner
+  instead of a 0% readout. `/status` additionally pads its main by
+  `max(22svh, 128px)` so the bar and `← BACK TO PORTFOLIO` never overlap.
+- The `/status` refresh button and the footer copy button both use a ~2s
+  transient label; keep the timers cleared on unmount.
 
 ### 5.11 Accessibility conventions
 
@@ -961,28 +987,46 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
 
 - `app/status/page.tsx` is a Server Component: it imports `Header`, `Footer`,
   `StatusDashboard`, and builds `metadata` (title/description/canonical/OG) from
-  `lib/site-meta.ts`. The root layout supplies `ThemeProvider`, `SmoothScroll`
-  and `CustomCursor`; the WebGL fog and preloader are **not** mounted here.
+  `lib/site-meta.ts`. The root layout supplies `ThemeProvider`, `SmoothScroll`,
+  `CustomCursor` and `WebGLStage` (the same canvas as `/`), so the fog is
+  continuous across routes; only the preloader/grain-free shell is route-specific.
   A `next/link` `← BACK TO PORTFOLIO` sits above the `SYSTEMS` eyebrow
   (`text-xxs text-muted hover:text-fg`, body fonts are already mono/uppercase).
+  Main top padding is `max(22svh, 128px)` so it never crowds the fixed header.
 - `components/status/api.ts` reads `NEXT_PUBLIC_MONITOR_API_URL` once at module
   scope, strips trailing slashes, fetches `${base}/status` with
   `cache: "no-store"`, validates the overall `status` field, and returns `null`
   on env absence / non-2xx / CORS / network failure. A module-level `pending`
-  promise shares one request between the dashboard and the header pill.
+  promise shares one request between the dashboard and the header pill;
+  `refreshMonitorStatus()` replaces it for the on-demand refresh button.
 - `StatusDashboard.tsx` is client-only. It renders a neutral "Checking targets…"
   state until the request settles, so the prerendered HTML contains no dates and
   hydration cannot mismatch. Timestamps (`generated` and `Last checked`) format
   via `Intl.DateTimeFormat("en-GB", { hour12: false })` in `UTC` and
   `Asia/Kolkata` as `<DD MMM YYYY, HH:MM> UTC · <HH:MM> IST` with
-  `suppressHydrationWarning`. The 24-slot strip fills missing samples with
-  `bg-line`, up with `bg-ok`, down with `bg-down`. Uptime/latency use the
-  semantic tokens only — no hex values in components.
+  `suppressHydrationWarning`.
+- Card headings come from `TARGET_TITLES` (Portfolio frontend / Edge visitor API
+  / GitHub profile), keyed by normalized URL with the hostname as fallback; the
+  raw URL stays underneath in `text-xxs text-muted`.
+- Each of the 24 strip slots is a `<button tabIndex={0}>` with an aria-label. A
+  reserved readout line sits above the bars, right-aligned: it shows
+  `HOVER A BAR FOR DETAIL` at rest, and on hover/focus the active sample's
+  `latency · HTTP status · HH:MM IST` (or `NO SAMPLE`). It is a line of the
+  layout, not a floating tooltip, so it never covers the URL above or pushes a
+  320px viewport sideways; `aria-hidden` keeps it out of the AT tree because the
+  bars' aria-labels already carry the same detail. Empty samples are `bg-line`,
+  up `bg-ok`, down `bg-down`; the active bar takes a `outline-fg` ring.
+  Uptime/latency use semantic tokens only — no hex values.
+- The `GENERATED` block carries the hairline `↻ REFRESH` button (`border-line`,
+  `bg-panel`), disabled while fetching and held for ~420ms so the state is
+  visible. A failed refresh keeps the last good payload on screen.
 - `StatusPill.tsx` renders `null` until the API answers, then links to `/status`
   as `● STATUS ↗` (6px `bg-ok`/`bg-down`/`bg-muted` dot + uppercase text +
-  `ArrowUpRight`). It sits in the header's top-right links row, before the
-  `Contact` button, and is styled like the LinkedIn/GitHub links. On phones the
-  social links are hidden but the pill remains visible above `Contact`.
+  `ArrowUpRight`). It is a `next/link`, so `/` → `/status` is a client
+  navigation and the shared WebGL canvas is not rebuilt. It sits in the header's
+  top-right links row, before the `Contact` button, and is styled like the
+  LinkedIn/GitHub links. On phones the social links are hidden but the pill
+  remains visible above `Contact`.
 - The dashboard is responsive with `tab:`/`desktop:` only. Long hostnames use
   `break-words` so a mobile viewport never overflows.
 
@@ -1223,13 +1267,16 @@ Order matters: without the type, TS will reject access; without the CMS field,
 Sveltia drops the value on the next save; without JSON data, the field is
 undefined (add a fallback in the component if optional).
 
-### 7.6 Add real project images/links (currently absent)
+### 7.6 Add real project images/links
 
-> Add an optional `image` (or `url`) field to `Project`: update the interface,
-> the project JSON files, and `public/admin/config.yml` (widget `image` with
-> `media_folder: public/uploads`). Render it in `ProjectPlate`/`WorkDialog` with
-> `next/image`, and keep the procedural plate as the fallback when the field is
-> missing. Do not delete `lib/workTextures.ts`.
+> `liveUrl` and `repoUrl` already exist for links: add them to a project's JSON
+> and `WorkDialog` renders the hairline action buttons. No component edit needed.
+>
+> Images are still absent. To add one, extend `Project` with an optional `image`,
+> add the field to the JSON + `public/admin/config.yml` (widget `image`,
+> `media_folder: public/uploads`), and render it in `ProjectPlate`/`WorkDialog`
+> with `next/image`, keeping the procedural plate as fallback when it is missing.
+> Do not delete `lib/workTextures.ts`.
 
 Watch out: `next/image` requires either a static import or configured
 `images.remotePatterns` for remote URLs. Uploaded files land in `public/uploads`
@@ -1384,7 +1431,7 @@ Known failure modes:
 | Studio accent wrapping | `Studio.tsx` (`StudioCopy`) |
 | Confidential card | `ConfidentialCard.tsx` + `site.confidential` |
 | Header progress/socials/status | `Header.tsx` (+ `StatusPill.tsx`) |
-| Footer cells/copy | `Footer.tsx` |
+| Footer cells/copy/email copy | `Footer.tsx` |
 | Preloader timings | `Preloader.tsx` (+ `README.md` motion inventory) |
 | Lenis setup | `SmoothScroll.tsx` |
 | Theme behaviour | `ThemeProvider.tsx` + `globals.css` tokens + `FogScene.ts` |
@@ -1392,9 +1439,9 @@ Known failure modes:
 | Grid overlay | `GridToggle.tsx` |
 | Scroll reveal | `Reveal.tsx` |
 | Work rows/titles/hover | `WorkList.tsx` + `.work-*` CSS |
-| Work dialog | `WorkDialog.tsx` |
+| Work dialog/links | `WorkDialog.tsx` (+ `Project.liveUrl/repoUrl`) |
 | Project art | `lib/workTextures.ts` |
-| Fog shader | `FogScene.ts`; boot in `WebGLStage.tsx` |
+| Fog shader | `FogScene.ts`; boot in `WebGLStage.tsx` (mounted in `app/layout.tsx`) |
 | Metadata/JSON-LD | `app/layout.tsx`, `lib/site-meta.ts` |
 | Robots/sitemap | `app/robots.ts`, `app/sitemap.ts` |
 | Rewrites/headers | `next.config.ts` |
@@ -1404,7 +1451,7 @@ Known failure modes:
 | Monitor probes/cron/API | `infra/monitor/src/index.ts` |
 | D1 schema/retention | `infra/monitor/schema.sql` + `runChecks()` |
 | Status page shell/SEO | `app/status/page.tsx` + `app/sitemap.ts` |
-| Status dashboard/strip | `components/status/StatusDashboard.tsx` |
+| Status dashboard/strip | `components/status/StatusDashboard.tsx` (titles, readout, refresh) |
 | Footer status pill | `components/status/StatusPill.tsx` (mounted in `Header.tsx`) |
 | Monitor payload types/fetch | `components/status/types.ts`, `components/status/api.ts` |
 | Status colours | `--c-ok` / `--c-down` in `globals.css` |

@@ -92,6 +92,39 @@ export function CloseIcon({ className = "h-[1em] w-[1em]" }: IconProps) {
   );
 }
 
+export function RefreshIcon({ className = "h-[1em] w-[1em]" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="square"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M13.2 8a5.2 5.2 0 1 1-1.9-4" />
+      <path d="M13.2 2.4v3.6H9.6" />
+    </svg>
+  );
+}
+
+export function CheckIcon({ className = "h-[1em] w-[1em]" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="square"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="m2.8 8.6 3.4 3.4L13.2 4.4" />
+    </svg>
+  );
+}
+
 export function Smiley({ className = "inline-block h-[0.9em] w-[0.9em] align-[-0.06em]" }: IconProps) {
   return (
     <svg

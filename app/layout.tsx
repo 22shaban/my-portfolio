@@ -3,6 +3,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import SmoothScroll from "@/components/providers/SmoothScroll";
 import CustomCursor from "@/components/ui/CustomCursor";
+import WebGLStage from "@/components/webgl/WebGLStage";
 import { SITE_URL, SITE_NAME, SITE_TITLE, SITE_TAGLINE } from "@/lib/site-meta";
 
 const TITLE = SITE_TITLE;
@@ -160,6 +161,9 @@ export default function RootLayout({
         <ThemeProvider>
           <SmoothScroll />
           <CustomCursor />
+          {/* One fixed canvas for every route, so `/` and `/status` share the
+              same atmosphere and it never remounts on navigation. */}
+          <WebGLStage />
           {children}
         </ThemeProvider>
       </body>

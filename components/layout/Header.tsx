@@ -9,6 +9,7 @@ import { ArrowUpRight } from "@/components/ui/icons";
 
 export default function Header() {
   const headerRef = useRef<HTMLElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
   const pctRef = useRef<HTMLSpanElement>(null);
 
@@ -39,6 +40,14 @@ export default function Header() {
       const p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
       if (fillRef.current) fillRef.current.style.transform = `scaleX(${p})`;
       if (pctRef.current) pctRef.current.textContent = `${Math.round(p * 100)}%`;
+
+      // Short pages (no meaningful vertical scroll) get a clean top-left
+      // corner instead of a progress readout stuck at 0%.
+      if (progressRef.current) {
+        const short = max < 240;
+        progressRef.current.style.opacity = short ? "0" : "1";
+        progressRef.current.style.visibility = short ? "hidden" : "visible";
+      }
     };
 
     const onScroll = () => {
@@ -61,7 +70,10 @@ export default function Header() {
       ref={headerRef}
       className="fixed inset-x-0 top-0 z-[100] flex items-start justify-between p-[var(--grid-margin)]"
     >
-      <div className="w-[27svw] tab:w-[25svw] desktop:w-[15svw]">
+      <div
+        ref={progressRef}
+        className="w-[27svw] tab:w-[25svw] desktop:w-[15svw]"
+      >
         <div className="h-[0.63em] border border-line p-px">
           <div
             ref={fillRef}

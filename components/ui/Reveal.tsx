@@ -10,6 +10,8 @@ type RevealProps = {
   y?: number;
   delay?: number;
   start?: string;
+  /** GSAP toggleActions: onEnter onLeave onEnterBack onLeaveBack. */
+  toggleActions?: string;
 };
 
 export default function Reveal({
@@ -18,6 +20,7 @@ export default function Reveal({
   y = 42,
   delay = 0,
   start = "top 88%",
+  toggleActions = "none play none reset",
 }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -41,7 +44,7 @@ export default function Reveal({
             trigger: el,
             start,
             end: "top center",
-            toggleActions: "none play none reset",
+            toggleActions,
           },
         },
       );
@@ -51,7 +54,7 @@ export default function Reveal({
       ctx.revert();
       ScrollTrigger.refresh();
     };
-  }, [y, delay, start]);
+  }, [y, delay, start, toggleActions]);
 
   return (
     <div ref={ref} className={cn(className)}>

@@ -1,14 +1,68 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
 import { site } from "@/lib/content";
 import Reveal from "@/components/ui/Reveal";
 import LocalTime from "@/components/ui/LocalTime";
 import { scrollToTop } from "@/components/providers/SmoothScroll";
-import { ArrowUp, ArrowUpRight } from "@/components/ui/icons";
+import { ArrowUp, ArrowUpRight, CheckIcon } from "@/components/ui/icons";
 
 const MARQUEE = "Available for freelance — say hello";
 
+/** Clipboard API first; hidden textarea + execCommand for older browsers. */
+function legacyCopy(text: string): boolean {
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-1000px";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export default function Footer() {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const copyEmail = useCallback(async () => {
+    let ok = false;
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(site.email);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+
+    if (!ok) ok = legacyCopy(site.email);
+
+    // Last resort: keep the visitor able to reach the address.
+    if (!ok) {
+      window.location.href = `mailto:${site.email}`;
+      return;
+    }
+
+    setCopied(true);
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setCopied(false), 2000);
+  }, []);
+
   return (
     <footer
       id="contact"
@@ -36,19 +90,30 @@ export default function Footer() {
           </h2>
         </Reveal>
 
-        <Reveal className="mt-[2.2em] max-w-[36ch] text-center" delay={0.1} y={20}>
+        <Reveal
+          className="mt-[2.2em] max-w-[36ch] text-center"
+          delay={0.1}
+          y={20}
+          toggleActions="play none none reset"
+        >
           <p className="text-xxs leading-[1.5] text-muted">
             Planning something new? I&apos;d love to hear about it. Don&apos;t
             be shy, say hello.
           </p>
-          <a
-            href={`mailto:${site.email}`}
+          <button
+            type="button"
+            onClick={copyEmail}
             className="arrow-link mt-[1.2em] justify-center text-xxs"
-            data-cursor="MAIL"
+            data-cursor="COPY"
+            aria-live="polite"
           >
-            {site.email}
-            <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
-          </a>
+            {copied ? "Copied" : site.email}
+            {copied ? (
+              <CheckIcon className="h-[0.85em] w-[0.85em]" />
+            ) : (
+              <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
+            )}
+          </button>
         </Reveal>
       </div>
 
@@ -97,12 +162,21 @@ export default function Footer() {
 
         <div className="leading-[1.4]">
           <span className="block text-muted">Drop me a line</span>
-          <a
-            href={`mailto:${site.email}`}
-            className="normal-case underline decoration-line underline-offset-4 hover:decoration-fg"
+          <button
+            type="button"
+            onClick={copyEmail}
+            className="normal-case underline decoration-line underline-offset-4 transition-colors duration-300 hover:decoration-fg"
+            data-cursor="COPY"
           >
-            {site.email}
-          </a>
+            {copied ? (
+              <span className="inline-flex items-center gap-[0.35em]">
+                Copied
+                <CheckIcon className="h-[0.85em] w-[0.85em]" />
+              </span>
+            ) : (
+              site.email
+            )}
+          </button>
         </div>
 
         <div className="leading-[1.6]">
