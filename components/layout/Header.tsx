@@ -1,15 +1,33 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import { site } from "@/lib/content";
 import ThemeSwitch from "@/components/ui/ThemeSwitch";
 import StatusPill from "@/components/status/StatusPill";
+import { scrollToHash } from "@/components/providers/SmoothScroll";
 import { ArrowUpRight } from "@/components/ui/icons";
 
 export default function Header() {
   const headerRef = useRef<HTMLElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
   const pctRef = useRef<HTMLSpanElement>(null);
+
+  // The header is shared by `/` and `/status`; both render the footer, so a
+  // Lenis-driven scroll keeps `Contact` smooth on either route. Modified clicks
+  // and a missing target fall through to the plain anchor.
+  const onContactClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    if (scrollToHash("#contact")) event.preventDefault();
+  };
 
   useEffect(() => {
     let raf = 0;
@@ -84,6 +102,7 @@ export default function Header() {
         </div>
         <a
           href="#contact"
+          onClick={onContactClick}
           className="mt-[0.9em] border border-fg px-[1.1em] py-[0.8em] text-xxs transition-colors duration-300 hover:bg-fg hover:text-base"
           data-cursor="SAY HI"
         >

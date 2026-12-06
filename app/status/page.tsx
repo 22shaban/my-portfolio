@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import StatusDashboard from "@/components/status/StatusDashboard";
@@ -42,7 +43,16 @@ export default function StatusPage() {
         id="status"
         className="min-h-svh px-[var(--grid-margin)] pb-[12svh] pt-[22svh]"
       >
-        <p className="label text-muted">Systems</p>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-[0.45em] text-xxs text-muted transition-colors duration-300 hover:text-fg"
+          data-cursor="BACK"
+        >
+          <span aria-hidden="true">←</span>
+          Back to portfolio
+        </Link>
+
+        <p className="label mt-[2em] text-muted">Systems</p>
         <h1 className="display mt-[0.6em] text-l">Status</h1>
         <p className="mt-[1.2em] max-w-[46ch] text-xxs leading-[1.6] text-muted">
           Synthetic checks from Cloudflare&apos;s edge, every five minutes. The

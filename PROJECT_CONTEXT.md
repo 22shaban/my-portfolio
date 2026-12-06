@@ -636,9 +636,12 @@ HTML file, not a React route.
 - `three` is imported dynamically inside `WebGLStage` (`await import("./FogScene")`)
   after `requestIdleCallback` (or a 900ms timeout). `FogScene` statically imports
   `three`; do not import it at module scope from a server file.
-- `getLenis()`/`scrollToTop()` are exported from the `SmoothScroll` client module
-  and consumed by Footer and WorkDialog. Importing them from a server component
-  would pull the client module across the boundary — avoid.
+- `getLenis()`/`scrollToTop()`/`scrollToHash()` are exported from the
+  `SmoothScroll` client module and consumed by Footer, WorkDialog and Header.
+  Importing them from a server component would pull the client module across the
+  boundary — avoid. `scrollToHash("#contact")` scrolls through Lenis when it is
+  running, uses native smooth scrolling otherwise (instant under reduced
+  motion), and returns `false` when the target is missing.
 
 ### 5.3 Hydration rules (this repo is strict-mode + static-prerendered)
 
@@ -691,6 +694,8 @@ Conventions:
 - `hoverStore.scroll` / `.scrollVelocity` are updated on Lenis scroll.
 - `lenis.stop()` / `.start()` in `WorkDialog` while the sheet is open.
 - `scrollToTop()` (Footer) uses Lenis when available, native smooth otherwise.
+- `scrollToHash("#contact")` (Header) mirrors that, so `Contact` animates on
+  both `/` and `/status`; the header's footer anchor exists on both routes.
 - Disabled entirely under reduced motion (native scroll then).
 - HTML hooks: `.lenis`, `.lenis-smooth`, `.lenis-stopped` are styled in CSS —
   don't remove those rules.
@@ -958,6 +963,8 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
   `StatusDashboard`, and builds `metadata` (title/description/canonical/OG) from
   `lib/site-meta.ts`. The root layout supplies `ThemeProvider`, `SmoothScroll`
   and `CustomCursor`; the WebGL fog and preloader are **not** mounted here.
+  A `next/link` `← BACK TO PORTFOLIO` sits above the `SYSTEMS` eyebrow
+  (`text-xxs text-muted hover:text-fg`, body fonts are already mono/uppercase).
 - `components/status/api.ts` reads `NEXT_PUBLIC_MONITOR_API_URL` once at module
   scope, strips trailing slashes, fetches `${base}/status` with
   `cache: "no-store"`, validates the overall `status` field, and returns `null`
