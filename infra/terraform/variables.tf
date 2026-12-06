@@ -31,3 +31,10 @@ variable "workers_subdomain" {
   type        = string
   default     = ""
 }
+
+variable "discord_webhook_url" {
+  description = "Reserved for future Terraform-managed monitor alerting. Not currently bound because Cloudflare rejects an empty secret."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

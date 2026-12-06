@@ -1,0 +1,21 @@
+# Local `wrangler dev` / `wrangler deploy` config for the edge monitor.
+#
+# Production is provisioned by Terraform (infra/terraform/monitor.tf), which
+# creates the D1 database, uploads the built script and registers the cron.
+# The database id below is a placeholder: paste the id Terraform prints
+# (`terraform output monitor_d1_id`) before running `wrangler dev` locally.
+
+name = "portfolio-edge-monitor"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+
+[observability]
+enabled = true
+
+# [[d1_databases]]
+# binding = "MONITOR_DB"
+# database_name = "portfolio-edge-monitor"
+# database_id = "00000000-0000-0000-0000-000000000000"
+
+# [triggers]
+# crons = ["*/5 * * * *"]

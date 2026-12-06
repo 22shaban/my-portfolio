@@ -117,6 +117,8 @@
   --color-line: var(--c-line);
   --color-panel: var(--c-panel);
   --color-accent: var(--c-accent);
+  --color-ok: var(--c-ok);
+  --color-down: var(--c-down);
 }
 
 :root {
@@ -126,6 +128,8 @@
   --c-line: rgba(20, 19, 15, 0.18);
   --c-panel: rgba(255, 255, 255, 0.38);
   --c-accent: #14130f;
+  --c-ok: #1f6a45;
+  --c-down: #9a3324;
   --c-bg: radial-gradient(120% 95% at 50% 38%, #efede6 0%, #e8e5df 48%, #d6d3cd 100%);
   --grid-margin: 24px;
   --grid-gutter: 10px;
@@ -140,6 +144,8 @@
   --c-line: rgba(242, 239, 232, 0.22);
   --c-panel: rgba(255, 255, 255, 0.04);
   --c-accent: #f2efe8;
+  --c-ok: #7ed3a3;
+  --c-down: #ff927c;
   --c-bg: radial-gradient(120% 95% at 50% 40%, #0a0a0b 0%, #050505 50%, #000000 100%);
   color-scheme: dark;
 }

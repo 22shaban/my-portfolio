@@ -1,0 +1,45 @@
+# Edge synthetic monitor: D1 database + Worker + five-minute cron trigger.
+#
+# The Worker bundle is built by `cd infra/monitor && npm run build` (esbuild,
+# ESM). Terraform uploads the bundle, so build before plan/apply. `try()` keeps
+# `terraform validate` green on a fresh clone; the precondition turns a missing
+# bundle into a clear plan-time error instead of an empty script.
+
+resource "cloudflare_d1_database" "monitor" {
+  account_id = var.cloudflare_account_id
+  name       = "portfolio-edge-monitor"
+}
+
+locals {
+  monitor_bundle = "${path.module}/../monitor/dist/index.js"
+  monitor_source = try(file(local.monitor_bundle), "")
+}
+
+resource "cloudflare_workers_script" "monitor" {
+  account_id         = var.cloudflare_account_id
+  name               = "portfolio-edge-monitor"
+  content            = local.monitor_source
+  module             = true
+  compatibility_date = var.compatibility_date
+
+  d1_database_binding {
+    name        = "MONITOR_DB"
+    database_id = cloudflare_d1_database.monitor.id
+  }
+
+  # Discord alerting is intentionally not Terraform-managed yet: Cloudflare
+  # rejects an empty secret binding. The Worker still reads DISCORD_WEBHOOK_URL
+  # if the secret is added manually (wrangler/dashboard) later.
+  lifecycle {
+    precondition {
+      condition     = local.monitor_source != ""
+      error_message = "Worker bundle not found at ${local.monitor_bundle}. Run `cd infra/monitor && npm install && npm run build` first."
+    }
+  }
+}
+
+resource "cloudflare_workers_cron_trigger" "monitor" {
+  account_id  = var.cloudflare_account_id
+  script_name = cloudflare_workers_script.monitor.name
+  schedules   = ["*/5 * * * *"]
+}

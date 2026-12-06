@@ -44,8 +44,11 @@
 | GitHub repo | **https://github.com/22shaban/my-portfolio** (branch `main`) |
 | CMS | **https://shabanshaikh.me/admin** → `public/admin/index.html` (Sveltia, GitHub token login) |
 | Counter Worker | **https://portfolio-visitor-counter.shabanshaikhit.workers.dev** |
+| Monitor Worker | **https://portfolio-edge-monitor.shabanshaikhit.workers.dev** (`GET /status`) |
+| Status page | **https://shabanshaikh.me/status** |
 | Cloudflare account ID | `506dbc0a298b38bb44d968c295eb3dae` |
 | KV namespace (`COUNTER_KV`) | `8f98c38e5f0c4864bd2965e0b9dc1841` (title `portfolio-visitor-counter-views`) |
+| D1 database (`MONITOR_DB`) | `portfolio-edge-monitor` (id from `terraform output monitor_d1_id`) |
 | Terraform state | local `infra/terraform/terraform.tfstate` (gitignored) |
 | CI | GitHub Actions, `.github/workflows/ci.yml` |
 
@@ -83,13 +86,23 @@ The production Next bundle contains `portfolio-visitor-counter`, so
         │ binding COUNTER_KV
         ▼
    Workers KV namespace 8f98c38e5f0c4864bd2965e0b9dc1841
+
+    Cloudflare Worker  portfolio-edge-monitor   (cron */5 * * * *)
+    - scheduled() → probe 3 targets → INSERT checks → prune >30 days
+    - GET /status → uptime/latency summary + last 24 samples
+         │ binding MONITOR_DB
+         ▼
+    D1 database  portfolio-edge-monitor  (checks table)
 ```
 
-- Vercel serves the site; Cloudflare only runs the counter. No database, no API
-  server for the frontend, no paid tier.
+- Vercel serves the site; Cloudflare runs the counter and the edge monitor. No
+  paid tier and no always-on server.
 - Free-tier envelopes: Workers 100,000 requests/day; KV 100,000 reads/day,
-  **1,000 writes/day**, 1 GB storage. One `POST /hit` per browser session is well
-  within the write budget.
+  **1,000 writes/day**, 1 GB storage. Cron runs every 5 minutes = 288
+  invocations/day (3 outbound probes each); D1 free tier is 5M rows read/day and
+  100k rows written/day, and the monitor writes only a few rows per run.
+- `/status` is statically prerendered; the dashboard fetches the monitor API in
+  the browser (`NEXT_PUBLIC_MONITOR_API_URL`), so page views never hit D1.
 - Terraform is **manual** (no CD job). CI only validates HCL.
 
 ---
@@ -137,6 +150,9 @@ no pre-commit hooks, no CI deploy.
   `lib ["ES2022","WebWorker"]`, `module ESNext`, `moduleResolution bundler`,
   `strict`, `noEmit`, `skipLibCheck`, `isolatedModules`. KV types are declared
   locally, so no `@cloudflare/workers-types` install is required.
+- Monitor project (`infra/monitor/tsconfig.json`) uses the same shape. D1 and
+  scheduled-controller types are also declared locally for the same reason.
+  Both standalone projects are excluded from the root tsconfig by `infra`.
 
 ### 2.4 Styling setup — Tailwind v4, no config file
 
@@ -169,11 +185,14 @@ no pre-commit hooks, no CI deploy.
 | `--c-line` | `rgba(20,19,15,.18)` | `rgba(242,239,232,.22)` |
 | `--c-panel` | `rgba(255,255,255,.38)` | `rgba(255,255,255,.04)` |
 | `--c-accent` | `#14130f` | `#f2efe8` |
+| `--c-ok` | `#1f6a45` | `#7ed3a3` |
+| `--c-down` | `#9a3324` | `#ff927c` |
 | `--c-bg` | radial fog gradient | radial ink gradient |
 
 Mapped to Tailwind utilities in `@theme inline`: `bg-base`, `text-fg`,
-`text-muted`, `border-line`, `bg-panel`, `text-accent`. `html` also has a 1s
-colour transition; the WebGL fog crossfades over the same second.
+`text-muted`, `border-line`, `bg-panel`, `text-accent`, plus `text-ok`/`bg-ok`
+and `text-down`/`bg-down` for status affordances. `html` also has a 1s colour
+transition; the WebGL fog crossfades over the same second.
 
 Other CSS vars: `--grid-margin: 24px` (all sizes), `--grid-gutter: 10px`
 (24px at `tab`), `--ease-out: cubic-bezier(.16,1,.3,1)`.
@@ -224,7 +243,9 @@ owners of the licensed faces.
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | Vercel build / local | no | falls back to `https://shabanshaikh.me` in `lib/site-meta.ts` |
 | `NEXT_PUBLIC_COUNTER_API_URL` | Vercel build / local | no | `VisitorCount` renders nothing; no request |
+| `NEXT_PUBLIC_MONITOR_API_URL` | Vercel build / local | no | `/status` dashboard shows "Status feed unavailable"; footer `StatusPill` renders nothing |
 | `TF_VAR_cloudflare_api_token` | Terraform shell | yes for apply | Terraform prompts / errors |
+| `TF_VAR_discord_webhook_url` | Terraform shell | no | reserved; not bound by Terraform right now, so no alerting |
 | `NEXT_PUBLIC_*` are **build-time inlined**. Changing one requires a redeploy. |
 
 `CLOUDFLARE_API_TOKEN` is **not** used: the provider block sets
@@ -249,7 +270,9 @@ D:\For Portfolio\Portfolio Sample 1\
 │   ├── page.tsx                    single-page composition: Preloader, WebGL, Header, sections, Footer
 │   ├── globals.css                 ALL styling: Tailwind import, variants, tokens, fonts, components
 │   ├── robots.ts                   metadata route → /robots.txt (disallow /admin)
-│   ├── sitemap.ts                  metadata route → /sitemap.xml (single URL)
+│   ├── sitemap.ts                  metadata route → /sitemap.xml (home + /status)
+│   ├── status/
+│   │   └── page.tsx                server shell for /status (Header + dashboard + Footer)
 │   ├── icon.svg                    master icon art (dark square + serif S) → /icon.svg
 │   ├── apple-icon.png              Apple touch icon (180×180)
 │   └── favicon.ico                 classic favicon
@@ -264,7 +287,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   └── StatusTicker.tsx        rotating site.ticker items every 3.8s (aria-live)
 │   ├── layout/
 │   │   ├── Header.tsx              fixed header: scroll progress, theme switch, socials, contact
-│   │   └── Footer.tsx              CTA, marquee, 7-cell meta grid incl. <VisitorCount />
+│   │   └── Footer.tsx              CTA, marquee, 8-cell meta grid incl. status pill + counter
 │   ├── preloader/
 │   │   └── Preloader.tsx           binary loader; gates intro via sessionStorage + app:ready
 │   ├── providers/
@@ -278,6 +301,11 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   ├── ThemeSwitch.tsx         pill switch calling ThemeProvider.toggle
 │   │   ├── VisitorCount.tsx        footer counter client logic (sessionStorage, silent fallback)
 │   │   └── icons.tsx               inline SVG icons (arrows, folder, grid, close, smiley, plane)
+│   ├── status/
+│   │   ├── api.ts                  shared no-store fetch + shape guard for /status JSON
+│   │   ├── types.ts                MonitorStatus / TargetStatus / CheckSample shapes
+│   │   ├── StatusDashboard.tsx     /status client dashboard: overall, uptime, latency, strips
+│   │   └── StatusPill.tsx          footer dot + short status link (renders null on failure)
 │   ├── webgl/
 │   │   ├── WebGLStage.tsx          fixed canvas; lazily imports FogScene when idle
 │   │   └── FogScene.ts             Three.js fog shader scene + pointer/theme/scroll uniforms
@@ -302,12 +330,23 @@ D:\For Portfolio\Portfolio Sample 1\
 │   └── shabanshaikh-me-project-guide.pdf   printable handover (untracked)
 ├── infra/
 │   ├── terraform/
-│   │   ├── main.tf                 provider, KV namespace, Worker script + COUNTER_KV binding
-│   │   ├── variables.tf            token, account id, worker name, compat date, subdomain
-│   │   ├── outputs.tf              worker name, KV id, worker URL, API URL hint
+│   │   ├── main.tf                 provider, KV namespace, counter Worker script + COUNTER_KV binding
+│   │   ├── monitor.tf              D1 database, monitor Worker (MONITOR_DB), 5-min cron
+│   │   ├── variables.tf            token, account id, worker name, compat date, subdomain, Discord webhook (reserved)
+│   │   ├── outputs.tf              counter/monitor URLs, KV id, D1 id, API URL hints
 │   │   ├── .terraform.lock.hcl     pins cloudflare 4.52.11 (committed, 4 platform hashes)
 │   │   ├── terraform.tfstate       local state (gitignored; contains resource attributes)
 │   │   └── .terraform/             provider cache (gitignored)
+│   ├── monitor/
+│   │   ├── src/index.ts            Worker: scheduled probes, retention prune, Discord alert, GET /status
+│   │   ├── schema.sql              D1 `checks` table + idx_checks_target_time
+│   │   ├── package.json            wrangler dev/deploy, esbuild build, tsc typecheck
+│   │   ├── package-lock.json       monitor deps lock (committed)
+│   │   ├── tsconfig.json           standalone Worker TS project (WebWorker lib)
+│   │   ├── wrangler.toml           local dev config; D1/cron bindings commented out
+│   │   ├── .gitignore              node_modules/, dist/, .wrangler/, .dev.vars
+│   │   ├── node_modules/           local install (gitignored)
+│   │   └── dist/index.js           esbuild bundle (~6 KB) uploaded by Terraform (gitignored)
 │   └── worker/
 │       ├── src/index.ts            Worker: POST /hit, GET /count, CORS, KV read-modify-write
 │       ├── package.json            wrangler dev/deploy, esbuild build, tsc typecheck
@@ -840,7 +879,101 @@ Failure modes to expect: env missing (nothing), Worker down (nothing), CORS
 origin not allow-listed (nothing), first hit succeeded but storage blocked
 (may POST again next load).
 
-### 6.3 Terraform (`infra/terraform`)
+### 6.3 Edge monitor API (`infra/monitor`)
+
+Base URL: `https://portfolio-edge-monitor.shabanshaikhit.workers.dev`
+
+| Request | Behaviour | Success body |
+| --- | --- | --- |
+| cron `*/5 * * * *` | probes the three targets, stores one `checks` row each, prunes >30 days, alerts Discord on failure | — |
+| `GET /status` | per-target latest sample, 24h uptime, average latency, last 24 samples | `200` JSON (see shape below) |
+| `OPTIONS *` | CORS preflight | `204`, empty body |
+| `POST /status` | wrong method | `405 {"error":"method_not_allowed"}` |
+| anything else | unknown route | `404 {"error":"not_found"}` |
+| D1 throws | storage failure | `503 {"error":"monitor_unavailable"}` |
+
+Targets, in order: `https://shabanshaikh.me`,
+`https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count`,
+`https://github.com/22shaban`. A probe is OK when the final status (redirects
+followed) is `200–399`; any exception records status `0`. Requests time out
+after 10s and the body is cancelled, so cron cost stays tiny.
+
+Response shape (mirrored in `components/status/types.ts`):
+
+```json
+{
+  "status": "operational | degraded | down | unknown",
+  "generated_at": "ISO-8601",
+  "window_hours": 24,
+  "targets_up": 3,
+  "targets_total": 3,
+  "targets": [
+    {
+      "target": "https://…",
+      "latest": { "status": 200, "latency_ms": 240, "ok": true, "checked_at": "ISO-8601" },
+      "uptime_24h": 99.7,
+      "avg_latency_ms": 251,
+      "checks": [{ "status": 200, "latency_ms": 240, "ok": true, "checked_at": "ISO-8601" }]
+    }
+  ]
+}
+```
+
+- Overall status: `unknown` with no samples, `operational` when every target's
+  latest check is OK, `degraded` when some are OK, `down` when none are.
+- `checks` is oldest → newest (max 24), so a strip reads left to right.
+- `uptime_24h` is a percentage rounded to one decimal; average latency ignores
+  failed checks (status `0`), so it stays meaningful during outages.
+- CORS allow-list is exactly `https://shabanshaikh.me` and
+  `http://localhost:3000`, with the apex as fallback; all JSON is
+  `no-store` with `Vary: Origin`.
+- Discord alerting is supported by the Worker but **not Terraform-managed yet**:
+  Cloudflare rejects an empty secret binding, so no `DISCORD_WEBHOOK_URL` block is
+  applied. The `discord_webhook_url` variable is reserved for later. Until the
+  secret is added manually (wrangler/dashboard), alerting is off. The Worker reads
+  the binding at runtime and only posts failing targets, with mentions disabled.
+- SQL uses `idx_checks_target_time ON checks (target, checked_at DESC)` and the
+  query is bounded to the last 24 hours. Retention deletes `checked_at < now-30d`
+  on every run.
+- D1 types and `ScheduledController` are declared locally, mirroring the counter
+  Worker, so `npx tsc -p infra/monitor` needs no extra install.
+
+Initialise the remote schema once after `terraform apply`:
+
+```powershell
+cd infra/monitor
+npx wrangler d1 execute portfolio-edge-monitor --remote --file=schema.sql
+```
+
+`wrangler.toml` intentionally leaves the D1 binding and cron commented out.
+Paste `terraform output monitor_d1_id` into the commented `database_id` for
+`wrangler dev` against real data. Without the binding, `/status` returns 503.
+
+### 6.4 `/status` page and status components
+
+- `app/status/page.tsx` is a Server Component: it imports `Header`, `Footer`,
+  `StatusDashboard`, and builds `metadata` (title/description/canonical/OG) from
+  `lib/site-meta.ts`. The root layout supplies `ThemeProvider`, `SmoothScroll`
+  and `CustomCursor`; the WebGL fog and preloader are **not** mounted here.
+- `components/status/api.ts` reads `NEXT_PUBLIC_MONITOR_API_URL` once at module
+  scope, strips trailing slashes, fetches `${base}/status` with
+  `cache: "no-store"`, validates the overall `status` field, and returns `null`
+  on env absence / non-2xx / CORS / network failure. A module-level `pending`
+  promise shares one request between the dashboard and the footer pill.
+- `StatusDashboard.tsx` is client-only. It renders a neutral "Checking targets…"
+  state until the request settles, so the prerendered HTML contains no dates and
+  hydration cannot mismatch. Dates are formatted manually in UTC (not
+  `toLocaleString`), and the 24-slot strip fills missing samples with
+  `bg-line`, up with `bg-ok`, down with `bg-down`. Uptime/latency use the
+  semantic tokens only — no hex values in components.
+- `StatusPill.tsx` renders `null` until the API answers, then links to `/status`
+  with a coloured dot and a short label (`All systems operational`,
+  `Partial outage`, `Major outage`, `Status unknown`). It is mounted in
+  `Footer.tsx` before `<VisitorCount />`; the desktop grid is now 8 columns.
+- The dashboard is responsive with `tab:`/`desktop:` only. Long hostnames use
+  `break-words` so a mobile viewport never overflows.
+
+### 6.5 Terraform (`infra/terraform`)
 
 `main.tf`
 
@@ -860,60 +993,97 @@ origin not allow-listed (nothing), first hit succeeded but storage blocked
 - Uses `cloudflare_workers_script` (not the deprecated
   `cloudflare_worker_script`); same arguments, no warning on v4.52.
 
+`monitor.tf`
+
+- `cloudflare_d1_database.monitor`: `name = "portfolio-edge-monitor"` — Terraform
+  creates the database; the schema is applied separately with `schema.sql`.
+- `locals.monitor_bundle = "${path.module}/../monitor/dist/index.js"` with the
+  same `try(file(...), "")` + `lifecycle.precondition` pattern as the counter.
+- `cloudflare_workers_script.monitor`: `module = true`, `compatibility_date`, and
+  a `d1_database_binding { name = "MONITOR_DB", database_id =
+  cloudflare_d1_database.monitor.id }`. **No Discord secret binding is applied**
+  while the webhook is empty: Cloudflare rejects an empty value, so alerting stays
+  off until the secret is added manually.
+- `cloudflare_workers_cron_trigger.monitor`: `script_name =
+  cloudflare_workers_script.monitor.name`, `schedules = ["*/5 * * * *"]`.
+- D1 binding ids are computed, so the first apply creates the database, then the
+  script. Build the monitor bundle before planning.
+
 `variables.tf`
 
 | Variable | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `cloudflare_api_token` | string, sensitive | — | required; Workers Scripts:Edit + Workers KV Storage:Edit |
+| `cloudflare_api_token` | string, sensitive | — | required; Workers Scripts:Edit, Workers KV Storage:Edit, D1:Edit |
 | `cloudflare_account_id` | string | — | `506dbc0a298b38bb44d968c295eb3dae` |
 | `worker_name` | string | `portfolio-visitor-counter` | validated lowercase script-name regex |
-| `compatibility_date` | string | `2025-06-01` | Worker runtime compat date |
+| `compatibility_date` | string | `2025-06-01` | Worker runtime compat date for both scripts |
 | `workers_subdomain` | string | `""` | only used for the URL outputs |
+| `discord_webhook_url` | string, sensitive | `""` | reserved for future Terraform-managed alerting; currently unused |
 
 `outputs.tf`
 
-- `worker_name` → deployed script name.
+- `worker_name` → deployed counter script name.
 - `kv_namespace_id` → `8f98c38e5f0c4864bd2965e0b9dc1841`.
 - `worker_url` → `https://<name>.<subdomain>.workers.dev`, or `null` when
   `workers_subdomain` is unset.
 - `counter_api_url_hint` → URL string, with `<your-subdomain>` placeholder when
   the subdomain was not supplied.
+- `monitor_d1_id` → id of the `portfolio-edge-monitor` D1 database (paste into
+  `infra/monitor/wrangler.toml` for local dev).
+- `monitor_worker_url` → monitor base URL, or `null` without a subdomain.
+- `monitor_api_url_hint` → value for `NEXT_PUBLIC_MONITOR_API_URL`.
 
 State/lock:
 
 - State is **local** (`terraform.tfstate`, gitignored). It currently records the
-  namespace and script; the applied config did **not** pass `workers_subdomain`,
-  so `worker_url` output is `null` and the hint still shows the placeholder, even
-  though the live URL uses `shabanshaikhit`.
+  namespace and counter script only; the monitor resources are applied on the
+  next run. The applied config did **not** pass `workers_subdomain`, so URL
+  outputs are `null` and hints show the placeholder, even though the live URLs use
+  `shabanshaikhit`.
 - `.terraform.lock.hcl` is committed and pins provider 4.52.11 with checksums for
   linux_amd64, windows_amd64, darwin_amd64, darwin_arm64 (so Linux CI init
   verifies).
 - Changing `worker_name`/KV title can force replacement. Plan before applying;
-  the KV data would be lost with a new namespace.
+  the KV data would be lost with a new namespace. Replacing the D1 database
+  would drop the collected checks.
 
-### 6.4 Build & deploy commands
+### 6.6 Build & deploy commands
 
 ```powershell
-# 1. Build the Worker bundle Terraform uploads
+# 1. Build both Worker bundles Terraform uploads
 cd "D:\For Portfolio\Portfolio Sample 1\infra\worker"
 npm install
 npm run typecheck      # tsc --noEmit (standalone project)
 npm run build          # esbuild → dist/index.js (~1.9 KB ESM)
+
+cd "..\monitor"
+npm install
+npm run typecheck
+npm run build          # esbuild → dist/index.js (~6 KB ESM)
 
 # 2. Apply the infrastructure (account ID prefilled)
 cd "..\terraform"
 terraform init
 terraform apply -var="cloudflare_account_id=506dbc0a298b38bb44d968c295eb3dae"
 # Terraform prompts for var.cloudflare_api_token (hidden input).
+# Discord alerting is not wired up yet; add the secret manually if needed.
 
-# 3. Read outputs
+# 3. Initialise the monitor schema once (remote D1)
+cd "..\monitor"
+npx wrangler d1 execute portfolio-edge-monitor --remote --file=schema.sql
+
+# 4. Read outputs
+cd "..\terraform"
 terraform output -raw kv_namespace_id
 terraform output -raw counter_api_url_hint
+terraform output -raw monitor_d1_id
+terraform output -raw monitor_api_url_hint
 
-# 4. Point the frontend at the Worker (local + Vercel Production/Preview)
+# 5. Point the frontend at both Workers (local + Vercel Production/Preview)
 #    NEXT_PUBLIC_COUNTER_API_URL=https://portfolio-visitor-counter.shabanshaikhit.workers.dev
+#    NEXT_PUBLIC_MONITOR_API_URL=https://portfolio-edge-monitor.shabanshaikhit.workers.dev
 
-# 5. Redeploy the frontend (Vercel rebuild; env vars are build-time)
+# 6. Redeploy the frontend (Vercel rebuild; env vars are build-time)
 ```
 
 Optional URL-accurate outputs:
@@ -930,7 +1100,7 @@ Token handling: never write a token into tracked files. Use the prompt or
 `C:\Users\Shaikh\AppData\Local\Temp\opencode\tf\terraform.exe` from earlier
 verification). Install with `winget install --id HashiCorp.Terraform -e`.
 
-### 6.5 GitHub Actions CI (`.github/workflows/ci.yml`)
+### 6.7 GitHub Actions CI (`.github/workflows/ci.yml`)
 
 - Triggers: push/PR to `main`; `permissions: contents: read`; concurrency group
   `ci-${{ github.ref }}` with cancel-in-progress.
@@ -943,9 +1113,9 @@ verification). Install with `winget install --id HashiCorp.Terraform -e`.
   Init is mandatory: without it validate fails because the provider isn't
   installed. `-backend=false` keeps CI read-only and credential-free.
 - **No deploy job.** Vercel deploys the frontend on push; Terraform is manual.
-- CI does **not** build or typecheck the Worker (root tsconfig excludes `infra`).
-  If you want that, add a job that runs `npm ci && npm run typecheck` in
-  `infra/worker`.
+- CI does **not** build or typecheck either Worker (root tsconfig excludes
+  `infra`). If you want that, add a job that runs `npm ci && npm run typecheck`
+  in `infra/worker` and `infra/monitor`.
 - Vercel deploy is independent of CI: a red CI run does not block production.
 
 ---
@@ -986,7 +1156,8 @@ Notes:
 - The WebGL fog and preloader are mounted in `app/page.tsx`, **not** the layout,
   so new routes have neither unless you add them.
 - Heavy client libs (`three`, GSAP) must only be reached from client components.
-- If the route should be indexed, update `app/sitemap.ts`.
+- If the route should be indexed, update `app/sitemap.ts` (home and `/status`
+  are listed today).
 - The root layout metadata uses a `%s — Shaban Shaikh` template.
 
 ### 7.3 Update the Worker API
@@ -1054,10 +1225,12 @@ intentionally ships no project imagery.
 
 ### 7.7 Change footer columns
 
-> The footer meta grid in `components/layout/Footer.tsx` has 7 cells
-> (`desktop:grid-cols-7`). If you add a cell, bump the desktop column count and
-> consider `tab:grid-cols-4`; keep `text-xxs`, `leading-[1.6]`, and the
-> `text-muted` label pattern. Re-run `npx tsc --noEmit` and `npm run build`.
+> The footer meta grid in `components/layout/Footer.tsx` has 8 cells
+> (`desktop:grid-cols-8`). `StatusPill` renders nothing when the monitor is
+> unreachable, and `VisitorCount` renders nothing without its env var, so cells
+> can disappear at runtime. If you add another permanent cell, bump the desktop
+> column count; keep `text-xxs`, `leading-[1.6]`, and the `text-muted` label
+> pattern. Re-run `npx tsc --noEmit` and `npm run build`.
 
 ### 7.8 Change the counter behaviour
 
@@ -1066,6 +1239,24 @@ intentionally ships no project imagery.
 > `sessionStorage["visitor-count:counted"]`; `GET /count` afterwards; a single
 > shared request per page load; no hydration mismatch. If the API base changes,
 > update `NEXT_PUBLIC_COUNTER_API_URL` in Vercel (build-time) and redeploy.
+
+### 7.9 Change or extend the edge monitor
+
+> Edit `infra/monitor/src/index.ts`. Keep the CORS helper, `no-store` JSON, the
+> `checks` schema and the `GET /status` shape in sync with
+> `components/status/types.ts`; update `components/status/StatusDashboard.tsx`
+> (and `StatusPill.tsx`) if the payload changes. Add targets in the `TARGETS`
+> array only. Then run `npm run typecheck && npm run build` in `infra/monitor`,
+> and `terraform apply` (Terraform uploads `dist/index.js`; it does not build).
+> D1 schema changes require a new `wrangler d1 execute … --file=…` against the
+> remote database. Run the root `npx tsc --noEmit` and `npm run build` too.
+
+Checklist:
+
+- Keep the origin allow-list in sync with any new host that calls `/status`.
+- A target is OK only for status `200–399`; timeouts are recorded as status `0`.
+- Retention/pruning assumes ISO-8601 `checked_at` strings (lexicographic order).
+- Discord alerting is best effort and must never fail the cron run.
 
 ---
 
@@ -1076,7 +1267,8 @@ intentionally ships no project imagery.
 - `app/layout.tsx`: metadata (title template, description, keywords, canonical
   `/`, icons, OpenGraph, Twitter), `viewport.themeColor` (fog `#e8e5df`, ink
   `#050505`), theme boot script, and two JSON-LD blocks (`Person`, `WebSite`).
-- `app/sitemap.ts`: one URL (`SITE_URL`), `monthly`, priority 1.
+- `app/sitemap.ts`: two URLs — `SITE_URL` (`monthly`, priority 1) and
+  `${SITE_URL}/status` (`hourly`, priority 0.6).
 - `app/robots.ts`: allow `/`, disallow `/admin`, sitemap + host from `SITE_URL`.
 - `next.config.ts`:
   - `reactStrictMode: true`, `poweredByHeader: false`.
@@ -1100,11 +1292,15 @@ intentionally ships no project imagery.
 ```powershell
 # Frontend
 npx tsc --noEmit                 # must be silent (clean)
-npm run build                    # prebuild regenerates content; 9 prerendered pages / 6 routes
+npm run build                    # prebuild regenerates content; 10 prerendered pages / 7 routes
 
 # Worker (standalone project)
 npx tsc --noEmit -p infra/worker
 cd infra/worker; npm run build   # writes dist/index.js
+
+# Monitor (standalone project)
+npx tsc --noEmit -p infra/monitor
+cd infra/monitor; npm run build  # writes dist/index.js
 
 # Terraform (requires terraform on PATH + init once)
 cd infra/terraform
@@ -1116,6 +1312,19 @@ terraform validate
 Invoke-WebRequest https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count -UseBasicParsing
 Invoke-WebRequest https://portfolio-visitor-counter.shabanshaikhit.workers.dev/hit -Method Options `
   -Headers @{ Origin='https://shabanshaikh.me' } -UseBasicParsing   # 204 + CORS
+
+# Live monitor
+Invoke-WebRequest https://portfolio-edge-monitor.shabanshaikhit.workers.dev/status -UseBasicParsing
+Invoke-WebRequest https://portfolio-edge-monitor.shabanshaikhit.workers.dev/status -Method Options `
+  -Headers @{ Origin='https://shabanshaikh.me' } -UseBasicParsing   # 204 + CORS
+
+# Local monitor smoke test (no deploy): initialise D1 and trigger the cron
+cd infra/monitor
+npx wrangler d1 execute portfolio-edge-monitor --local --file=schema.sql
+npx wrangler dev --local --test-scheduled
+# then, in another shell:
+#   curl http://127.0.0.1:8787/__scheduled?cron=*/5+*+*+*+*
+#   curl http://127.0.0.1:8787/status
 ```
 
 Known failure modes:
@@ -1131,6 +1340,12 @@ Known failure modes:
 | Three.js bloats first paint | Keep the dynamic import + idle boot in `WebGLStage` |
 | Counter shows nothing | Env missing, Worker down, origin not allow-listed, or count not numeric |
 | Counter increments twice locally | Strict Mode; the shared `pending` promise prevents this — don't remove it |
+| `/status` says "Status feed unavailable" | `NEXT_PUBLIC_MONITOR_API_URL` missing at build, monitor down, or origin not allow-listed |
+| `/status` is empty in local dev | Origin must be `http://localhost:3000`; allow-list rejects `127.0.0.1` |
+| `/status` shows "No data" after deploy | Cron hasn't run yet (up to 5 min) or the D1 schema was never applied |
+| Monitor `/status` returns 503 | `MONITOR_DB` binding missing (local `wrangler.toml`) or D1 schema absent |
+| Footer status pill is missing | Expected when the monitor env var is unset or the fetch fails; it fails silently |
+| `terraform apply` complains about the monitor bundle | Build `infra/monitor` first — same `try(file(...))` + precondition pattern |
 | `terraform validate` fails on a fresh clone | Run `terraform init -backend=false` first |
 | `terraform apply` complains about the bundle | Build `infra/worker` first (`try(file(...))` → `""` → precondition) |
 | `terraform apply` uploads stale code | Terraform doesn't build; rerun `npm run build` then apply |
@@ -1169,6 +1384,13 @@ Known failure modes:
 | CMS fields | `public/admin/config.yml` (+ JSON + types) |
 | Counter API | `infra/worker/src/index.ts` |
 | Counter client | `components/ui/VisitorCount.tsx` |
+| Monitor probes/cron/API | `infra/monitor/src/index.ts` |
+| D1 schema/retention | `infra/monitor/schema.sql` + `runChecks()` |
+| Status page shell/SEO | `app/status/page.tsx` + `app/sitemap.ts` |
+| Status dashboard/strip | `components/status/StatusDashboard.tsx` |
+| Footer status pill | `components/status/StatusPill.tsx` |
+| Monitor payload types/fetch | `components/status/types.ts`, `components/status/api.ts` |
+| Status colours | `--c-ok` / `--c-down` in `globals.css` |
 | Infrastructure | `infra/terraform/*.tf` |
 | CI | `.github/workflows/ci.yml` |
 

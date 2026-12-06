@@ -4,6 +4,7 @@ import { site } from "@/lib/content";
 import Reveal from "@/components/ui/Reveal";
 import LocalTime from "@/components/ui/LocalTime";
 import VisitorCount from "@/components/ui/VisitorCount";
+import StatusPill from "@/components/status/StatusPill";
 import { scrollToTop } from "@/components/providers/SmoothScroll";
 import { ArrowUp, ArrowUpRight } from "@/components/ui/icons";
 
@@ -70,7 +71,7 @@ export default function Footer() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-[var(--grid-gutter)] gap-y-[2.2em] text-xxs tab:grid-cols-3 desktop:grid-cols-7">
+      <div className="grid grid-cols-2 gap-x-[var(--grid-gutter)] gap-y-[2.2em] text-xxs tab:grid-cols-4 desktop:grid-cols-8">
         <div className="flex items-start gap-[0.9em]">
           <button
             type="button"
@@ -137,6 +138,7 @@ export default function Footer() {
           <br />© 2026
         </div>
 
+        <StatusPill />
         <VisitorCount />
       </div>
     </footer>
