@@ -962,11 +962,13 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
   scope, strips trailing slashes, fetches `${base}/status` with
   `cache: "no-store"`, validates the overall `status` field, and returns `null`
   on env absence / non-2xx / CORS / network failure. A module-level `pending`
-  promise shares one request between the dashboard and the footer pill.
+  promise shares one request between the dashboard and the header pill.
 - `StatusDashboard.tsx` is client-only. It renders a neutral "Checking targets…"
   state until the request settles, so the prerendered HTML contains no dates and
-  hydration cannot mismatch. Dates are formatted manually in UTC (not
-  `toLocaleString`), and the 24-slot strip fills missing samples with
+  hydration cannot mismatch. Timestamps (`generated` and `Last checked`) format
+  via `Intl.DateTimeFormat("en-GB", { hour12: false })` in `UTC` and
+  `Asia/Kolkata` as `<DD MMM YYYY, HH:MM> UTC · <HH:MM> IST` with
+  `suppressHydrationWarning`. The 24-slot strip fills missing samples with
   `bg-line`, up with `bg-ok`, down with `bg-down`. Uptime/latency use the
   semantic tokens only — no hex values in components.
 - `StatusPill.tsx` renders `null` until the API answers, then links to `/status`

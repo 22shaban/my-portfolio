@@ -9,21 +9,6 @@ import type {
   TargetStatus,
 } from "./types";
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
 const OVERALL_LABEL: Record<OverallStatus, string> = {
   operational: "All systems operational",
   degraded: "Partial outage",
@@ -31,13 +16,47 @@ const OVERALL_LABEL: Record<OverallStatus, string> = {
   unknown: "Status unknown",
 };
 
-function formatUtc(iso: string | null): string {
+type Stamp = { day: string; month: string; year: string; time: string };
+
+/**
+ * Deterministic clock readout for a given zone. `en-GB` + `hour12: false` is
+ * pinned so the browser locale cannot change the shape, and `formatToParts`
+ * avoids relying on the locale's connector text.
+ */
+function stamp(date: Date, timeZone: string): Stamp {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+
+  const fields: Record<string, string> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") fields[part.type] = part.value;
+  }
+
+  return {
+    day: fields.day,
+    month: fields.month.toUpperCase(),
+    year: fields.year,
+    time: `${fields.hour}:${fields.minute}`,
+  };
+}
+
+/** `<DD MMM YYYY, HH:MM> UTC · <HH:MM> IST`, e.g. `06 DEC 2026, 12:15 UTC · 17:45 IST`. */
+function formatTimestamp(iso: string | null): string {
   if (!iso) return "—";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
 
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(date.getUTCDate())} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}, ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
+  const utc = stamp(date, "UTC");
+  const ist = stamp(date, "Asia/Kolkata");
+
+  return `${utc.day} ${utc.month} ${utc.year}, ${utc.time} UTC · ${ist.time} IST`;
 }
 
 function formatUptime(value: number | null): string {
@@ -153,10 +172,13 @@ export default function StatusDashboard() {
           </h2>
         </div>
 
-        <p className="text-xxs leading-[1.6] text-muted tab:text-right">
+        <p
+          className="text-xxs leading-[1.6] text-muted tab:text-right"
+          suppressHydrationWarning
+        >
           {data.targets_up}/{data.targets_total} targets reachable
           <br />
-          generated {formatUtc(data.generated_at)}
+          generated {formatTimestamp(data.generated_at)}
         </p>
       </div>
 
@@ -203,8 +225,11 @@ export default function StatusDashboard() {
             </div>
             <div>
               <dt className="text-muted">Last checked</dt>
-              <dd className="mt-[0.25em] text-s">
-                {formatUtc(target.latest?.checked_at ?? null)}
+              <dd
+                className="mt-[0.25em] text-s"
+                suppressHydrationWarning
+              >
+                {formatTimestamp(target.latest?.checked_at ?? null)}
               </dd>
             </div>
           </dl>
