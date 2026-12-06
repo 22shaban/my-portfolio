@@ -88,9 +88,16 @@ export default function VisitorCount() {
   if (count === null) return null;
 
   return (
-    <span className="whitespace-nowrap text-xxs text-muted tabular-nums">
-      Visits{" "}
-      <span suppressHydrationWarning>
+    <span className="inline-flex h-[2.6em] shrink-0 items-center gap-2 whitespace-nowrap border border-line bg-panel px-2.5">
+      <span
+        className="h-1.5 w-1.5 shrink-0 rounded-full bg-ok"
+        aria-hidden="true"
+      />
+      <span className="text-xxs text-muted tracking-wider">Visits</span>
+      <span
+        className="text-xxs font-medium text-fg tabular-nums"
+        suppressHydrationWarning
+      >
         {String(count).padStart(4, "0")}
       </span>
     </span>

@@ -851,9 +851,11 @@ out. Paste `terraform output kv_namespace_id` into the commented block for
 ### 6.2 `VisitorCount.tsx` client logic
 
 Path: `components/ui/VisitorCount.tsx` (client). Mounted in the Hero bottom bar
-beside `<GridToggle />`, as a compact single-line `Visits 0004` readout using
-`text-xxs`, `text-muted` and `tabular-nums`. It renders nothing until the count
-arrives, so the hero never shows a placeholder or broken state.
+beside `<GridToggle />` as a hairline-bordered HUD badge whose height matches the
+grid button: live dot, muted `VISITS` label, and a bright zero-padded count
+(`Visits 0004`) using `text-xxs`, `border-line`, `bg-panel`, `bg-ok` and
+`tabular-nums`. It renders nothing until the count arrives, so the hero never
+shows a placeholder or broken state.
 
 ```
 API_URL      = process.env.NEXT_PUBLIC_COUNTER_API_URL (trailing slashes stripped)
@@ -1241,9 +1243,10 @@ intentionally ships no project imagery.
 > render `null`; one POST per browser session via
 > `sessionStorage["visitor-count:counted"]`; `GET /count` afterwards; a single
 > shared request per page load; no hydration mismatch. It is mounted in
-> `Hero.tsx` beside `GridToggle`; keep the markup a compact single-line
-> `Visits 0004` readout. If the API base changes, update
-> `NEXT_PUBLIC_COUNTER_API_URL` in Vercel (build-time) and redeploy.
+> `Hero.tsx` beside `GridToggle`; keep the markup a compact single-line badge
+> (`Visits 0004`) whose height matches the adjacent grid button. If the API base
+> changes, update `NEXT_PUBLIC_COUNTER_API_URL` in Vercel (build-time) and
+> redeploy.
 
 ### 7.9 Change or extend the edge monitor
 
