@@ -5,6 +5,7 @@ import { gsap, mainTextIn } from "@/lib/gsap";
 import { site } from "@/lib/content";
 import StatusTicker from "./StatusTicker";
 import GridToggle from "@/components/ui/GridToggle";
+import VisitorCount from "@/components/ui/VisitorCount";
 import { ArrowDown, ArrowUpRight } from "@/components/ui/icons";
 
 export default function Hero() {
@@ -185,7 +186,10 @@ export default function Hero() {
         </div>
 
         <div className="hero-rule flex items-center justify-between gap-[1.2em] border-t border-line pt-[1em] tab:justify-end">
-          <GridToggle />
+          <div className="flex items-center gap-[1.2em]">
+            <VisitorCount />
+            <GridToggle />
+          </div>
           <a href="#work" className="arrow-link text-xxs" data-cursor="SEE">
             Selected work
             <ArrowUpRight className="h-[0.85em] w-[0.85em]" />

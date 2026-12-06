@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { site } from "@/lib/content";
 import ThemeSwitch from "@/components/ui/ThemeSwitch";
+import StatusPill from "@/components/status/StatusPill";
 import { ArrowUpRight } from "@/components/ui/icons";
 
 export default function Header() {
@@ -60,24 +61,27 @@ export default function Header() {
       </div>
 
       <div className="flex flex-col items-end text-xxs">
-        <nav
-          className="hidden items-center gap-[0.9em] tab:flex"
-          aria-label="Social"
-        >
-          {site.socials.slice(0, 2).map((s) => (
-            <a
-              key={s.label}
-              href={s.href}
-              target="_blank"
-              rel="noreferrer"
-              className="arrow-link items-start"
-              data-cursor="VISIT"
-            >
-              {s.label}
-              <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
-            </a>
-          ))}
-        </nav>
+        <div className="flex items-center gap-[0.9em]">
+          <nav
+            className="hidden items-center gap-[0.9em] tab:flex"
+            aria-label="Social"
+          >
+            {site.socials.slice(0, 2).map((s) => (
+              <a
+                key={s.label}
+                href={s.href}
+                target="_blank"
+                rel="noreferrer"
+                className="arrow-link items-start"
+                data-cursor="VISIT"
+              >
+                {s.label}
+                <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
+              </a>
+            ))}
+          </nav>
+          <StatusPill />
+        </div>
         <a
           href="#contact"
           className="mt-[0.9em] border border-fg px-[1.1em] py-[0.8em] text-xxs transition-colors duration-300 hover:bg-fg hover:text-base"

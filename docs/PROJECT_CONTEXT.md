@@ -243,7 +243,7 @@ owners of the licensed faces.
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | Vercel build / local | no | falls back to `https://shabanshaikh.me` in `lib/site-meta.ts` |
 | `NEXT_PUBLIC_COUNTER_API_URL` | Vercel build / local | no | `VisitorCount` renders nothing; no request |
-| `NEXT_PUBLIC_MONITOR_API_URL` | Vercel build / local | no | `/status` dashboard shows "Status feed unavailable"; footer `StatusPill` renders nothing |
+| `NEXT_PUBLIC_MONITOR_API_URL` | Vercel build / local | no | `/status` dashboard shows "Status feed unavailable"; header `StatusPill` renders nothing |
 | `TF_VAR_cloudflare_api_token` | Terraform shell | yes for apply | Terraform prompts / errors |
 | `TF_VAR_discord_webhook_url` | Terraform shell | no | reserved; not bound by Terraform right now, so no alerting |
 | `NEXT_PUBLIC_*` are **build-time inlined**. Changing one requires a redeploy. |
@@ -283,11 +283,11 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   ├── Studio.tsx              studio paragraph; auto-wraps studio name in .studio-mark
 │   │   └── ConfidentialCard.tsx    clickable folder card cycling site.confidential states
 │   ├── hero/
-│   │   ├── Hero.tsx                name+headline, meta strip, ticker, fit-to-width, intro timeline
+│   │   ├── Hero.tsx                name+headline, meta strip, ticker, visits readout, fit-to-width, intro timeline
 │   │   └── StatusTicker.tsx        rotating site.ticker items every 3.8s (aria-live)
 │   ├── layout/
-│   │   ├── Header.tsx              fixed header: scroll progress, theme switch, socials, contact
-│   │   └── Footer.tsx              CTA, marquee, 8-cell meta grid incl. status pill + counter
+│   │   ├── Header.tsx              fixed header: scroll progress, theme switch, socials + status link, contact
+│   │   └── Footer.tsx              CTA, marquee, 6-cell meta grid (no live telemetry)
 │   ├── preloader/
 │   │   └── Preloader.tsx           binary loader; gates intro via sessionStorage + app:ready
 │   ├── providers/
@@ -299,13 +299,13 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   ├── LocalTime.tsx           live local clock (IANA tz, 15s tick)
 │   │   ├── Reveal.tsx              reusable ScrollTrigger masked reveal wrapper
 │   │   ├── ThemeSwitch.tsx         pill switch calling ThemeProvider.toggle
-│   │   ├── VisitorCount.tsx        footer counter client logic (sessionStorage, silent fallback)
+│   │   ├── VisitorCount.tsx        hero visits readout (sessionStorage, silent fallback)
 │   │   └── icons.tsx               inline SVG icons (arrows, folder, grid, close, smiley, plane)
 │   ├── status/
 │   │   ├── api.ts                  shared no-store fetch + shape guard for /status JSON
 │   │   ├── types.ts                MonitorStatus / TargetStatus / CheckSample shapes
 │   │   ├── StatusDashboard.tsx     /status client dashboard: overall, uptime, latency, strips
-│   │   └── StatusPill.tsx          footer dot + short status link (renders null on failure)
+│   │   └── StatusPill.tsx          header dot + status link (renders null on failure)
 │   ├── webgl/
 │   │   ├── WebGLStage.tsx          fixed canvas; lazily imports FogScene when idle
 │   │   └── FogScene.ts             Three.js fog shader scene + pointer/theme/scroll uniforms
@@ -575,7 +575,7 @@ Unknown `{tokens}` render literally.
 | Footer blurb | `components/layout/Footer.tsx` | Hardcoded: "Planning something new?…" |
 | Marquee text | `components/layout/Footer.tsx` → `MARQUEE` | "Available for freelance — say hello" |
 | Colophon / © year | `components/layout/Footer.tsx` | Hardcoded "Built with Next.js, GSAP & Three.js" / "© 2026" |
-| Footer grid | `Footer.tsx` grid classes | 7 cells now: back-to-top, blurb, email, socials, location+clock, colophon, visitor. `desktop:grid-cols-7` keeps one row; adding an 8th cell means bumping to `desktop:grid-cols-8` (and likely `tab:grid-cols-4`). |
+| Footer grid | `Footer.tsx` grid classes | 6 cells: back-to-top, blurb, email, socials, location+clock, colophon. `desktop:grid-cols-6` keeps one clean row. Live telemetry lives in the header (`StatusPill`) and hero (`VisitorCount`), not the footer. |
 
 ### 4.4 CMS ↔ JSON ↔ types contract
 
@@ -612,7 +612,7 @@ won't let you read it).
 ```
 <Preloader />        fixed z-[100000] loader, unmounts when done
 <WebGLStage />       fixed -z-10 canvas (lazy three.js)
-<Header />           fixed z-[100] progress + theme + socials + contact
+<Header />           fixed z-[100] progress + theme + socials + status + contact
 <main>
   <Hero /> <About /> <Interlude /> <Studio /> <WorkList />
 </main>
@@ -772,7 +772,7 @@ Conventions:
 - Work index uses `tab:grid-cols-[35fr_25fr_25fr_25fr_10fr]` (title, award 1,
   award 2, year, view). Changing the number of columns requires editing both the
   header row and each article row.
-- Footer is `grid-cols-2` → `tab:grid-cols-3` → `desktop:grid-cols-7`.
+- Footer is `grid-cols-2` → `tab:grid-cols-3` → `desktop:grid-cols-6`.
 - Hero uses `svh` units and `min-h-svh`; mobile browser chrome resizing is why
   `ScrollTrigger.config({ ignoreMobileResize: true })` exists.
 - The hero `useLayoutEffect` "fit" scales the whole `h1` down if the widest word
@@ -850,9 +850,10 @@ out. Paste `terraform output kv_namespace_id` into the commented block for
 
 ### 6.2 `VisitorCount.tsx` client logic
 
-Path: `components/ui/VisitorCount.tsx` (client). Mounted as the last cell of the
-footer grid (`<VisitorCount />` after Colophon) and styled with the footer's
-`leading-[1.6]` + `text-muted` label pattern.
+Path: `components/ui/VisitorCount.tsx` (client). Mounted in the Hero bottom bar
+beside `<GridToggle />`, as a compact single-line `Visits 0004` readout using
+`text-xxs`, `text-muted` and `tabular-nums`. It renders nothing until the count
+arrives, so the hero never shows a placeholder or broken state.
 
 ```
 API_URL      = process.env.NEXT_PUBLIC_COUNTER_API_URL (trailing slashes stripped)
@@ -872,8 +873,8 @@ Flow:
 6. A module-level `pending` promise shares one request per page load. This makes
    it safe under React Strict Mode (double effect) and App Router remounts;
    a full reload resets the module and sessionStorage suppresses the extra POST.
-7. Number renders as `count.toLocaleString("en-US")` inside a
-   `suppressHydrationWarning` span.
+7. Number renders zero-padded to four digits (`String(count).padStart(4, "0")`)
+   inside a `suppressHydrationWarning` span.
 
 Failure modes to expect: env missing (nothing), Worker down (nothing), CORS
 origin not allow-listed (nothing), first hit succeeded but storage blocked
@@ -967,9 +968,10 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
   `bg-line`, up with `bg-ok`, down with `bg-down`. Uptime/latency use the
   semantic tokens only — no hex values in components.
 - `StatusPill.tsx` renders `null` until the API answers, then links to `/status`
-  with a coloured dot and a short label (`All systems operational`,
-  `Partial outage`, `Major outage`, `Status unknown`). It is mounted in
-  `Footer.tsx` before `<VisitorCount />`; the desktop grid is now 8 columns.
+  as `● STATUS ↗` (6px `bg-ok`/`bg-down`/`bg-muted` dot + uppercase text +
+  `ArrowUpRight`). It sits in the header's top-right links row, before the
+  `Contact` button, and is styled like the LinkedIn/GitHub links. On phones the
+  social links are hidden but the pill remains visible above `Contact`.
 - The dashboard is responsive with `tab:`/`desktop:` only. Long hostnames use
   `break-words` so a mobile viewport never overflows.
 
@@ -1225,20 +1227,23 @@ intentionally ships no project imagery.
 
 ### 7.7 Change footer columns
 
-> The footer meta grid in `components/layout/Footer.tsx` has 8 cells
-> (`desktop:grid-cols-8`). `StatusPill` renders nothing when the monitor is
-> unreachable, and `VisitorCount` renders nothing without its env var, so cells
-> can disappear at runtime. If you add another permanent cell, bump the desktop
-> column count; keep `text-xxs`, `leading-[1.6]`, and the `text-muted` label
-> pattern. Re-run `npx tsc --noEmit` and `npm run build`.
+> The footer meta grid in `components/layout/Footer.tsx` has 6 cells
+> (`desktop:grid-cols-6`): back-to-top, blurb, email, socials, location+clock,
+> colophon. Live telemetry is intentionally elsewhere — `StatusPill` in the
+> header and `VisitorCount` in the hero — so the footer stays a clean one-row
+> grid. If you add a permanent cell, bump the desktop column count; keep
+> `text-xxs`, `leading-[1.6]`, and the `text-muted` label pattern. Re-run
+> `npx tsc --noEmit` and `npm run build`.
 
 ### 7.8 Change the counter behaviour
 
 > Edit `components/ui/VisitorCount.tsx`. Keep: missing-env/network failure ⇒
 > render `null`; one POST per browser session via
 > `sessionStorage["visitor-count:counted"]`; `GET /count` afterwards; a single
-> shared request per page load; no hydration mismatch. If the API base changes,
-> update `NEXT_PUBLIC_COUNTER_API_URL` in Vercel (build-time) and redeploy.
+> shared request per page load; no hydration mismatch. It is mounted in
+> `Hero.tsx` beside `GridToggle`; keep the markup a compact single-line
+> `Visits 0004` readout. If the API base changes, update
+> `NEXT_PUBLIC_COUNTER_API_URL` in Vercel (build-time) and redeploy.
 
 ### 7.9 Change or extend the edge monitor
 
@@ -1344,7 +1349,7 @@ Known failure modes:
 | `/status` is empty in local dev | Origin must be `http://localhost:3000`; allow-list rejects `127.0.0.1` |
 | `/status` shows "No data" after deploy | Cron hasn't run yet (up to 5 min) or the D1 schema was never applied |
 | Monitor `/status` returns 503 | `MONITOR_DB` binding missing (local `wrangler.toml`) or D1 schema absent |
-| Footer status pill is missing | Expected when the monitor env var is unset or the fetch fails; it fails silently |
+| Header status link is missing | Expected when the monitor env var is unset or the fetch fails; it fails silently |
 | `terraform apply` complains about the monitor bundle | Build `infra/monitor` first — same `try(file(...))` + precondition pattern |
 | `terraform validate` fails on a fresh clone | Run `terraform init -backend=false` first |
 | `terraform apply` complains about the bundle | Build `infra/worker` first (`try(file(...))` → `""` → precondition) |
@@ -1366,7 +1371,7 @@ Known failure modes:
 | Interlude grid | `Interlude.tsx` + `site.interlude` |
 | Studio accent wrapping | `Studio.tsx` (`StudioCopy`) |
 | Confidential card | `ConfidentialCard.tsx` + `site.confidential` |
-| Header progress/socials | `Header.tsx` |
+| Header progress/socials/status | `Header.tsx` (+ `StatusPill.tsx`) |
 | Footer cells/copy | `Footer.tsx` |
 | Preloader timings | `Preloader.tsx` (+ `README.md` motion inventory) |
 | Lenis setup | `SmoothScroll.tsx` |
@@ -1383,12 +1388,12 @@ Known failure modes:
 | Rewrites/headers | `next.config.ts` |
 | CMS fields | `public/admin/config.yml` (+ JSON + types) |
 | Counter API | `infra/worker/src/index.ts` |
-| Counter client | `components/ui/VisitorCount.tsx` |
+| Counter client (hero readout) | `components/ui/VisitorCount.tsx` |
 | Monitor probes/cron/API | `infra/monitor/src/index.ts` |
 | D1 schema/retention | `infra/monitor/schema.sql` + `runChecks()` |
 | Status page shell/SEO | `app/status/page.tsx` + `app/sitemap.ts` |
 | Status dashboard/strip | `components/status/StatusDashboard.tsx` |
-| Footer status pill | `components/status/StatusPill.tsx` |
+| Footer status pill | `components/status/StatusPill.tsx` (mounted in `Header.tsx`) |
 | Monitor payload types/fetch | `components/status/types.ts`, `components/status/api.ts` |
 | Status colours | `--c-ok` / `--c-down` in `globals.css` |
 | Infrastructure | `infra/terraform/*.tf` |

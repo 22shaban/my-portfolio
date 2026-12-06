@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getMonitorStatus } from "./api";
+import { ArrowUpRight } from "@/components/ui/icons";
 import type { OverallStatus } from "./types";
 
 const LABELS: Record<OverallStatus, string> = {
@@ -12,8 +13,12 @@ const LABELS: Record<OverallStatus, string> = {
 };
 
 /**
- * Footer link to /status. Renders nothing until the monitor answers, so a
- * missing env var or an unreachable Worker leaves the footer unchanged.
+ * Header link to /status, styled like the LinkedIn/GitHub links. Renders
+ * nothing until the monitor answers, so a missing env var or an unreachable
+ * Worker leaves the header unchanged.
+ *
+ * No motion is added here; the arrow hover transition is collapsed by the
+ * global `prefers-reduced-motion` rule in globals.css.
  */
 export default function StatusPill() {
   const [status, setStatus] = useState<OverallStatus | null>(null);
@@ -42,18 +47,18 @@ export default function StatusPill() {
   return (
     <a
       href="/status"
-      className="group leading-[1.6]"
+      className="arrow-link text-xxs"
       data-cursor="STATUS"
       aria-label={`System status: ${LABELS[status]}`}
     >
-      <span className="block text-muted">Status</span>
-      <span className="inline-flex items-center gap-[0.5em]">
+      <span className="inline-flex items-center gap-[0.35em]">
         <span
-          className={`inline-block h-[0.55em] w-[0.55em] rounded-full ${tone}`}
+          className={`inline-block h-[6px] w-[6px] shrink-0 rounded-full ${tone}`}
           aria-hidden="true"
         />
-        <span className="group-hover:underline">{LABELS[status]}</span>
+        Status
       </span>
+      <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
     </a>
   );
 }

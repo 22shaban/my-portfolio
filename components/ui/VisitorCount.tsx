@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
  * - First render of a browser session POSTs /hit once and remembers it in
  *   sessionStorage; reloads and later page loads GET /count instead.
  * - Renders null while loading, when NEXT_PUBLIC_COUNTER_API_URL is unset, or
- *   when the API fails, so the footer never shows a broken state.
+ *   when the API fails, so the hero never shows a broken state.
  */
 
 const API_URL = process.env.NEXT_PUBLIC_COUNTER_API_URL?.replace(/\/+$/, "");
@@ -88,9 +88,11 @@ export default function VisitorCount() {
   if (count === null) return null;
 
   return (
-    <div className="leading-[1.6]">
-      <span className="block text-muted">Visitors</span>
-      <span suppressHydrationWarning>{count.toLocaleString("en-US")}</span>
-    </div>
+    <span className="whitespace-nowrap text-xxs text-muted tabular-nums">
+      Visits{" "}
+      <span suppressHydrationWarning>
+        {String(count).padStart(4, "0")}
+      </span>
+    </span>
   );
 }
