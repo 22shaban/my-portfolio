@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { getMonitorStatus } from "./api";
 import { ArrowUpRight } from "@/components/ui/icons";
 import type { OverallStatus } from "./types";
@@ -18,10 +19,14 @@ const LABELS: Record<OverallStatus, string> = {
  * nothing until the monitor answers, so a missing env var or an unreachable
  * Worker leaves the header unchanged.
  *
+ * On `/status` itself the pill becomes the current-page marker: no outbound
+ * arrow, full-strength `text-fg` and `aria-current="page"`.
+ *
  * No motion is added here; the arrow hover transition is collapsed by the
  * global `prefers-reduced-motion` rule in globals.css.
  */
 export default function StatusPill() {
+  const pathname = usePathname();
   const [status, setStatus] = useState<OverallStatus | null>(null);
 
   useEffect(() => {
@@ -38,6 +43,8 @@ export default function StatusPill() {
 
   if (!status) return null;
 
+  const current = pathname === "/status";
+
   const tone =
     status === "operational"
       ? "bg-ok"
@@ -48,8 +55,9 @@ export default function StatusPill() {
   return (
     <Link
       href="/status"
-      className="arrow-link text-xxs"
+      className={`arrow-link text-xxs${current ? " text-fg" : ""}`}
       data-cursor="STATUS"
+      aria-current={current ? "page" : undefined}
       aria-label={`System status: ${LABELS[status]}`}
     >
       <span className="inline-flex items-center gap-[0.35em]">
@@ -59,7 +67,7 @@ export default function StatusPill() {
         />
         Status
       </span>
-      <ArrowUpRight className="h-[0.85em] w-[0.85em]" />
+      {current ? null : <ArrowUpRight className="h-[0.85em] w-[0.85em]" />}
     </Link>
   );
 }

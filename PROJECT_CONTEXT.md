@@ -1023,10 +1023,12 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
 - `StatusPill.tsx` renders `null` until the API answers, then links to `/status`
   as `● STATUS ↗` (6px `bg-ok`/`bg-down`/`bg-muted` dot + uppercase text +
   `ArrowUpRight`). It is a `next/link`, so `/` → `/status` is a client
-  navigation and the shared WebGL canvas is not rebuilt. It sits in the header's
-  top-right links row, before the `Contact` button, and is styled like the
-  LinkedIn/GitHub links. On phones the social links are hidden but the pill
-  remains visible above `Contact`.
+  navigation and the shared WebGL canvas is not rebuilt. On `/status` itself
+  (`usePathname()`) the arrow is dropped, the label gets `text-fg` and the link
+  carries `aria-current="page"`, so the header never points at the page it is on.
+  It sits in the header's top-right links row, before the `Contact` button, and
+  is styled like the LinkedIn/GitHub links. On phones the social links are hidden
+  but the pill remains visible above `Contact`.
 - The dashboard is responsive with `tab:`/`desktop:` only. Long hostnames use
   `break-words` so a mobile viewport never overflows.
 
