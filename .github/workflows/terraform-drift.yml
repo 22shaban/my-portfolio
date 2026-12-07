@@ -1,0 +1,223 @@
+name: Terraform Drift Detection
+
+# Daily check that the Cloudflare account still matches the state stored in the
+# HCP Terraform workspace `portfolio-cloudflare`. The workflow never applies:
+# it reports the plan diff on a GitHub issue and closes that issue once the
+# next clean plan confirms the drift is gone.
+#
+# Prerequisites:
+# - Repo secrets: TF_API_TOKEN (HCP Terraform user/team token),
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+# - The HCP Terraform workspace must run in **Local** execution mode. Terraform's
+#   file() reads the Worker bundles at ../worker/dist and ../monitor/dist, and a
+#   remote run only uploads the infra/terraform directory, so a remote run would
+#   fail the lifecycle preconditions that guard those bundles.
+
+on:
+  schedule:
+    # 04:30 UTC = 10:00 IST
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: terraform-drift
+  cancel-in-progress: false
+
+jobs:
+  drift-check:
+    name: Drift check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: infra/terraform
+    env:
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            infra/worker/package-lock.json
+            infra/monitor/package-lock.json
+
+      # main.tf and monitor.tf read these bundles with file(); their
+      # lifecycle.precondition blocks fail the plan when a bundle is missing,
+      # so both Workers must be built before Terraform runs.
+      - name: Build visitor-counter Worker
+        working-directory: infra/worker
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build edge-monitor Worker
+        working-directory: infra/monitor
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+          # The wrapper rewrites Terraform's exit code; -detailed-exitcode needs
+          # the raw 0 / 1 / 2 value to tell drift apart from an error.
+          terraform_wrapper: false
+
+      - name: Terraform init
+        run: terraform init -input=false -no-color
+
+      # Exit codes: 0 = no drift, 1 = error, 2 = drift detected.
+      # The step always succeeds; the next step turns the code into an issue.
+      - name: Terraform plan
+        id: plan
+        env:
+          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TF_VAR_workers_subdomain: shabanshaikhit
+        run: |
+          set +e
+          terraform plan -detailed-exitcode -no-color -input=false 2>&1 | tee plan.txt
+          code=${PIPESTATUS[0]}
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          set -e
+          exit 0
+
+      - name: Report drift
+        if: steps.plan.outputs.exitcode != ''
+        uses: actions/github-script@v7
+        env:
+          PLAN_EXITCODE: ${{ steps.plan.outputs.exitcode }}
+          # actions/github-script runs from the repo root, not the run step's
+          # working-directory, so the plan log is addressed from here.
+          PLAN_PATH: infra/terraform/plan.txt
+        with:
+          script: |
+            const fs = require("node:fs");
+
+            const label = "infra-drift";
+            const { owner, repo } = context.repo;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const rawExitCode = (process.env.PLAN_EXITCODE || "").trim();
+            const exitCode = rawExitCode === "" ? NaN : Number(rawExitCode);
+            const maxChars = 50000;
+
+            function planExcerpt() {
+              let text;
+              try {
+                text = fs.readFileSync(process.env.PLAN_PATH, "utf8").trim();
+              } catch (error) {
+                return `_Plan output unavailable: ${error.message}_`;
+              }
+              if (text.length > maxChars) {
+                text = `${text.slice(0, maxChars)}\n\n… output truncated at ${maxChars} characters …`;
+              }
+              return ["```", text, "```"].join("\n");
+            }
+
+            async function ensureLabel() {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name: label });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                await github.rest.issues.createLabel({
+                  owner,
+                  repo,
+                  name: label,
+                  color: "d93f0b",
+                  description: "Cloudflare Terraform drift detected by the drift workflow",
+                });
+              }
+            }
+
+            async function openDriftIssues() {
+              const { data } = await github.rest.issues.listForRepo({
+                owner,
+                repo,
+                state: "open",
+                labels: label,
+                per_page: 100,
+              });
+              return data
+                .filter((issue) => !issue.pull_request)
+                .sort((a, b) => a.number - b.number);
+            }
+
+            const runLine = `- Workflow run: [${context.runId}](${runUrl})`;
+
+            if (!Number.isInteger(exitCode)) {
+              core.setFailed("terraform plan did not report an exit code. Open the workflow logs.");
+            } else if (exitCode === 2) {
+              await ensureLabel();
+              const issues = await openDriftIssues();
+              const body = [
+                "Terraform reported a difference between the HCP Terraform state and the live Cloudflare account.",
+                "",
+                runLine,
+                `- Commit: \`${context.sha}\``,
+                "",
+                "<details><summary>Terraform plan (truncated)</summary>",
+                "",
+                planExcerpt(),
+                "",
+                "</details>",
+              ].join("\n");
+
+              if (issues.length > 0) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: issues[0].number,
+                  body: `Drift is still present as of the latest check.\n\n${body}`,
+                });
+                core.info(`Commented on issue #${issues[0].number}`);
+              } else {
+                const { data: issue } = await github.rest.issues.create({
+                  owner,
+                  repo,
+                  title: "[Infra Drift] Cloudflare Terraform state out of sync with the plan diff",
+                  body,
+                  labels: [label],
+                });
+                core.info(`Opened issue #${issue.number}`);
+              }
+            } else if (exitCode === 0) {
+              const issues = await openDriftIssues();
+              if (issues.length === 0) {
+                core.info("No drift: terraform plan reported no changes.");
+                return;
+              }
+              for (const issue of issues) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  body: [
+                    "Drift resolved: `terraform plan -detailed-exitcode` reported no changes.",
+                    "",
+                    runLine,
+                  ].join("\n"),
+                });
+                await github.rest.issues.update({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  state: "closed",
+                  state_reason: "completed",
+                });
+                core.info(`Closed issue #${issue.number}`);
+              }
+            } else {
+              core.setFailed(
+                `terraform plan failed with exit code ${exitCode}; see the logs: ${runUrl}`,
+              );
+            }

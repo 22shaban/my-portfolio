@@ -1,5 +1,19 @@
 terraform {
-  required_version = ">= 1.5.0"
+  # 1.6.0 is the floor for the `cloud` block; HCP Terraform runs 1.17.3, and
+  # local CLI 1.17.x satisfies the same constraint.
+  required_version = ">= 1.6.0"
+
+  # State lives in HCP Terraform, not on disk. The workspace must use Local
+  # execution mode: file() reads Worker bundles outside this directory, which a
+  # remote run would not upload. The drift workflow authenticates with
+  # TF_API_TOKEN.
+  cloud {
+    organization = "shaban-portfolio"
+
+    workspaces {
+      name = "portfolio-cloudflare"
+    }
+  }
 
   required_providers {
     cloudflare = {

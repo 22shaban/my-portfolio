@@ -49,8 +49,8 @@
 | Cloudflare account ID | `506dbc0a298b38bb44d968c295eb3dae` |
 | KV namespace (`COUNTER_KV`) | `8f98c38e5f0c4864bd2965e0b9dc1841` (title `portfolio-visitor-counter-views`) |
 | D1 database (`MONITOR_DB`) | `portfolio-edge-monitor` (id from `terraform output monitor_d1_id`) |
-| Terraform state | local `infra/terraform/terraform.tfstate` (gitignored) |
-| CI | GitHub Actions, `.github/workflows/ci.yml` |
+| Terraform state | **HCP Terraform** workspace `shaban-portfolio` / `portfolio-cloudflare` (CLI-driven, **Local** execution mode) |
+| CI | GitHub Actions, `.github/workflows/ci.yml` + `.github/workflows/terraform-drift.yml` |
 
 Live checks performed 2026-12-02:
 
@@ -103,7 +103,9 @@ The production Next bundle contains `portfolio-visitor-counter`, so
   100k rows written/day, and the monitor writes only a few rows per run.
 - `/status` is statically prerendered; the dashboard fetches the monitor API in
   the browser (`NEXT_PUBLIC_MONITOR_API_URL`), so page views never hit D1.
-- Terraform is **manual** (no CD job). CI only validates HCL.
+- Terraform is **manual** (no CD job). CI only validates HCL; a separate
+  scheduled workflow plans against HCP Terraform state daily and reports drift
+  as a GitHub issue (§6.8).
 
 ---
 
@@ -259,7 +261,8 @@ owners of the licensed faces.
 D:\For Portfolio\Portfolio Sample 1\
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                  CI: Next typecheck/build + terraform fmt/validate (no deploy)
+│       ├── ci.yml                  CI: Next typecheck/build + terraform fmt/validate (no deploy)
+│       └── terraform-drift.yml     daily plan against HCP Terraform state → GitHub issue on drift
 ├── .gitignore                      deps, .next, env, logs, ref/, qa/, tf state, worker dist
 ├── AGENTS.md                       repo-specific agent rules (commands, traps, design constraints)
 ├── PLAN.md                         original reference/build plan (measurements, motion timings)
@@ -330,12 +333,12 @@ D:\For Portfolio\Portfolio Sample 1\
 │   └── shabanshaikh-me-project-guide.pdf   printable handover (untracked)
 ├── infra/
 │   ├── terraform/
-│   │   ├── main.tf                 provider, KV namespace, counter Worker script + COUNTER_KV binding
+│   │   ├── main.tf                 terraform/cloud block, provider, KV namespace, counter Worker + COUNTER_KV
 │   │   ├── monitor.tf              D1 database, monitor Worker (MONITOR_DB), 5-min cron
 │   │   ├── variables.tf            token, account id, worker name, compat date, subdomain, Discord webhook (reserved)
 │   │   ├── outputs.tf              counter/monitor URLs, KV id, D1 id, API URL hints
 │   │   ├── .terraform.lock.hcl     pins cloudflare 4.52.11 (committed, 4 platform hashes)
-│   │   ├── terraform.tfstate       local state (gitignored; contains resource attributes)
+│   │   ├── terraform.tfstate       leftover local state after the HCP Terraform migration (gitignored)
 │   │   └── .terraform/             provider cache (gitignored)
 │   ├── monitor/
 │   │   ├── src/index.ts            Worker: scheduled probes, retention prune, Discord alert, GET /status
@@ -1036,8 +1039,12 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
 
 `main.tf`
 
-- `required_version >= 1.5.0`; provider `cloudflare/cloudflare ~> 4.0`
-  (lock pins **4.52.11**).
+- `required_version >= 1.6.0` (the floor for the `cloud` block; local CLI
+  1.17.x and HCP Terraform 1.17.3 both satisfy it); provider
+  `cloudflare/cloudflare ~> 4.0` (lock pins **4.52.11**).
+- `cloud { organization = "shaban-portfolio"; workspaces { name =
+  "portfolio-cloudflare" } }` — state lives in HCP Terraform, so there is no
+  state file on disk after migration.
 - `provider "cloudflare" { api_token = var.cloudflare_api_token }`.
 - `cloudflare_workers_kv_namespace.counter`: `account_id`, `title =
   "${var.worker_name}-views"`.
@@ -1094,11 +1101,29 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
 
 State/lock:
 
-- State is **local** (`terraform.tfstate`, gitignored). It currently records the
-  namespace and counter script only; the monitor resources are applied on the
-  next run. The applied config did **not** pass `workers_subdomain`, so URL
-  outputs are `null` and hints show the placeholder, even though the live URLs use
-  `shabanshaikhit`.
+- State lives in **HCP Terraform** (`shaban-portfolio` /
+  `portfolio-cloudflare`), not on disk. A pre-migration `terraform.tfstate` may
+  still sit in `infra/terraform` (gitignored) but is no longer read once
+  `terraform init` has migrated it. Migrating the opposite way (back to local)
+  would need the state downloaded from HCP Terraform first.
+- The workspace must use **Local** execution mode. `main.tf` and `monitor.tf`
+  read the Worker bundles at `../worker/dist/index.js` and
+  `../monitor/dist/index.js`; a remote run uploads only the `infra/terraform`
+  configuration directory, so `file()` would return `""` and the
+  `lifecycle.precondition` blocks would fail the plan. Local mode runs `plan` on
+  the machine where both bundles were built.
+- Create the workspace before the first `init` (organization
+  `shaban-portfolio`, name `portfolio-cloudflare`, Terraform **1.17.3**, Local
+  execution). With `workspaces.name` set, `terraform init` errors if the
+  workspace does not exist. Then `terraform login` + `terraform init`, and
+  accept the "copy existing state to the new backend" prompt to migrate.
+- The state that created the live Workers was applied without
+  `workers_subdomain`, so its URL outputs are `null` and hints show the
+  placeholder even though the live URLs use `shabanshaikhit`. The drift
+  workflow passes `TF_VAR_workers_subdomain=shabanshaikhit`, which changes those
+  outputs. Apply once after migration with the same variable (§6.6), otherwise
+  every daily plan reports that output-only diff as drift — a plan never
+  persists changes.
 - `.terraform.lock.hcl` is committed and pins provider 4.52.11 with checksums for
   linux_amd64, windows_amd64, darwin_amd64, darwin_arm64 (so Linux CI init
   verifies).
@@ -1122,8 +1147,10 @@ npm run build          # esbuild → dist/index.js (~6 KB ESM)
 
 # 2. Apply the infrastructure (account ID prefilled)
 cd "..\terraform"
-terraform init
+terraform login                     # once per machine (token → ~/.terraform.d)
+terraform init                      # links `portfolio-cloudflare`; accept the state migration prompt
 terraform apply -var="cloudflare_account_id=506dbc0a298b38bb44d968c295eb3dae"
+# Runs locally (workspace = Local execution mode), state stays in HCP Terraform.
 # Terraform prompts for var.cloudflare_api_token (hidden input).
 # Discord alerting is not wired up yet; add the secret manually if needed.
 
@@ -1145,7 +1172,9 @@ terraform output -raw monitor_api_url_hint
 # 6. Redeploy the frontend (Vercel rebuild; env vars are build-time)
 ```
 
-Optional URL-accurate outputs:
+Optional URL-accurate outputs (run once after the state migration; the drift
+workflow passes the same subdomain, so leaving the outputs `null` would show up
+as a permanent output-only diff):
 
 ```powershell
 terraform apply `
@@ -1170,12 +1199,56 @@ verification). Install with `winget install --id HashiCorp.Terraform -e`.
   `working-directory: infra/terraform`): `terraform fmt -check -recursive` →
   `terraform init -backend=false -input=false` → `terraform validate -no-color`.
   Init is mandatory: without it validate fails because the provider isn't
-  installed. `-backend=false` keeps CI read-only and credential-free.
+  installed. `-backend=false` skips the `cloud` block entirely, so the job needs
+  no `TF_API_TOKEN` and never touches state; 1.9.8 satisfies
+  `required_version >= 1.6.0`.
 - **No deploy job.** Vercel deploys the frontend on push; Terraform is manual.
 - CI does **not** build or typecheck either Worker (root tsconfig excludes
   `infra`). If you want that, add a job that runs `npm ci && npm run typecheck`
   in `infra/worker` and `infra/monitor`.
 - Vercel deploy is independent of CI: a red CI run does not block production.
+
+### 6.8 Terraform drift detection (`.github/workflows/terraform-drift.yml`)
+
+- Triggers: `schedule` cron `30 4 * * *` (04:30 UTC = 10:00 IST) and
+  `workflow_dispatch`. Permissions `contents: read` + `issues: write`;
+  concurrency group `terraform-drift` with `cancel-in-progress: false` (a manual
+  run queues behind the scheduled one instead of killing it); 30-minute job
+  timeout.
+- Steps: checkout → Node 20 (npm cache keyed on both Worker lockfiles) →
+  `npm ci && npm run build` in `infra/worker` and `infra/monitor` (Terraform's
+  `file()` and the `lifecycle.precondition` blocks need both bundles) →
+  `hashicorp/setup-terraform@v3` with
+  `cli_config_credentials_token: secrets.TF_API_TOKEN` and
+  `terraform_wrapper: false` (the wrapper rewrites `-detailed-exitcode` output)
+  → `terraform init -input=false` → `terraform plan -detailed-exitcode
+  -no-color -input=false`, teed to `infra/terraform/plan.txt`.
+- Plan env: `TF_VAR_cloudflare_api_token` (`secrets.CLOUDFLARE_API_TOKEN`),
+  `TF_VAR_cloudflare_account_id` (`secrets.CLOUDFLARE_ACCOUNT_ID`) and
+  `TF_VAR_workers_subdomain=shabanshaikhit` (the live deployment's subdomain, so
+  plans and applies agree). Apply once with the same variable after the state
+  migration, or the state's `null` URL outputs show up as a permanent
+  output-only diff. The bundles only exist because the job builds them and the
+  workspace runs in **Local** execution mode (§6.5).
+- The plan step stores the raw exit code in `exitcode` (`$GITHUB_OUTPUT`) and
+  always exits 0, so the reporting step owns the job result. Codes: `0` = no
+  drift, `2` = drift detected, `1` = error (plan/refresh/init failures).
+- Report step (`actions/github-script@v7`, cwd is the repo root):
+  - `2` → ensure the `infra-drift` label (`d93f0b`); comment the truncated plan
+    plus the workflow-run link on the oldest open issue with that label, or
+    open `[Infra Drift] Cloudflare Terraform state out of sync with the plan
+    diff` when none exists. The excerpt is capped at 50,000 characters to stay
+    under GitHub's 65,536-character body limit.
+  - `0` → comment "drift resolved" with the run link on every open `infra-drift`
+    issue and close it (`state_reason: completed`); no-op when none exist.
+  - `1`, or a missing exit code → `core.setFailed` with the workflow-run URL.
+- Required repo secrets: `TF_API_TOKEN` (HCP Terraform token with access to
+  `portfolio-cloudflare`), `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+  `issues: write` also requires the repo/org to allow write tokens for Actions
+  (Settings → Actions → General).
+- Scheduled runs only start from the default branch (`main`); a manual dispatch
+  can target any branch. The full plan stays in the run log (`plan.txt` is not
+  uploaded as an artifact).
 
 ---
 
@@ -1368,11 +1441,15 @@ cd infra/worker; npm run build   # writes dist/index.js
 npx tsc --noEmit -p infra/monitor
 cd infra/monitor; npm run build  # writes dist/index.js
 
-# Terraform (requires terraform on PATH + init once)
+# Terraform (requires terraform on PATH; fmt/validate need no login)
 cd infra/terraform
 terraform fmt -check -recursive
-terraform init -backend=false -input=false
+terraform init -backend=false -input=false   # skips the cloud block, no TF_API_TOKEN
 terraform validate
+
+# Terraform against HCP Terraform state (Local execution mode, needs `terraform login`)
+terraform init -input=false
+terraform plan -detailed-exitcode            # 0 = clean, 2 = drift, 1 = error
 
 # Live counter
 Invoke-WebRequest https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count -UseBasicParsing
@@ -1416,6 +1493,11 @@ Known failure modes:
 | `terraform apply` complains about the bundle | Build `infra/worker` first (`try(file(...))` → `""` → precondition) |
 | `terraform apply` uploads stale code | Terraform doesn't build; rerun `npm run build` then apply |
 | CI Terraform fails on checksums | Lock file is platform-specific; regenerate with `terraform providers lock -platform=...` |
+| CI Terraform asks for an HCP Terraform token | `-backend=false` was dropped; it must stay so the `cloud` block is skipped |
+| `terraform init` fails: workspace not found | Create `portfolio-cloudflare` in `shaban-portfolio` first; `workspaces.name` does not create it |
+| Drift workflow: "Worker bundle not found" | Workspace is in Remote execution mode; set it to Local (§6.5) |
+| Drift workflow can't open/close issues | Repo Actions token is read-only; allow write or keep `issues: write` |
+| Drift plan shows only `Changes to Outputs` | State predates `workers_subdomain`; apply once with the same variable (§6.6) |
 
 ---
 
@@ -1459,6 +1541,7 @@ Known failure modes:
 | Status colours | `--c-ok` / `--c-down` in `globals.css` |
 | Infrastructure | `infra/terraform/*.tf` |
 | CI | `.github/workflows/ci.yml` |
+| Drift detection/issues | `.github/workflows/terraform-drift.yml` + HCP Terraform workspace |
 
 ---
 
