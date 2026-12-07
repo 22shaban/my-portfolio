@@ -1,0 +1,12 @@
+{
+  "slug": "edge-synthetic-monitor",
+  "title": "Edge Synthetic Monitor",
+  "year": "2026",
+  "order": 1,
+  "tags": ["Cloudflare Workers", "D1 SQLite", "Terraform", "TypeScript", "Next.js"],
+  "awards": ["Observability", "IaC", ""],
+  "hue": 210,
+  "blurb": "Five-minute synthetic HTTP probes run from Cloudflare Workers Cron Triggers across three live endpoints, writing latency and 24-hour uptime into D1 (serverless SQLite) with 30-day retention. Terraform provisions the Worker, database and cron from infra/terraform/monitor.tf, and a live /status dashboard renders the history as interactive 24-slot uptime strips with UTC/IST timestamps. Built at ₹0/month.",
+  "liveUrl": "https://shabanshaikh.me/status",
+  "repoUrl": "https://github.com/22shaban/my-portfolio/tree/main/infra/monitor"
+}

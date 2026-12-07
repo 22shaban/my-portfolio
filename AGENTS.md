@@ -16,7 +16,7 @@ Live portfolio for Shaban Shaikh at **https://shabanshaikh.me** — Next.js 15 A
 - Copy lives in `content/site.json`; one JSON file per project in `content/projects/`.
 - `scripts/build-content.mjs` writes `content/projects.generated.ts` on `predev`/`prebuild`. Never edit that file; run `npm run content` after editing project JSON outside dev/build.
 - Components import only from `lib/content.ts` (`site`, `projects`). A new field needs all three: JSON, the `Site`/`Project` type in `lib/content.ts`, and `public/admin/config.yml` — otherwise the CMS silently drops it.
-- `order` ascending controls work-list position (missing/invalid → 999). Every `tags` entry renders as a pill; `awards[0]` and `awards[1]` fill the two desktop award columns. `hue` (0–360) colours the procedural plate; there are no project image assets.
+- `order` ascending controls work-list position (missing/invalid → 999). Every `tags` entry renders as a pill; `awards[0]` and `awards[1]` fill the Domain / Focus desktop columns. `hue` (0–360) colours the procedural plate; there are no project image assets.
 - Inline tokens in about copy: `{smiley}`, `{plane}`. The studio name in `site.studio` is auto-wrapped in accent type wherever it appears in `studioCopy` — don't add markup there.
 - `/admin` rewrites to `public/admin/index.html`; the CMS backend repo is hardcoded to `22shaban/my-portfolio` with token login (no OAuth worker).
 

@@ -114,7 +114,7 @@ export default function WorkDialog({ project, index, onClose }: Props) {
                 <dl className="mt-[2em] grid grid-cols-2 gap-y-[0.8em] text-xxs">
                   <dt className="text-muted">Year</dt>
                   <dd>{project.year}</dd>
-                  <dt className="text-muted">Recognition</dt>
+                  <dt className="text-muted">Focus</dt>
                   <dd>{project.awards.filter(Boolean).join(" · ") || "—"}</dd>
                   <dt className="text-muted">Stack</dt>
                   <dd>{project.tags.join(" · ")}</dd>

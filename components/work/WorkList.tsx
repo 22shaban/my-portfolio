@@ -127,8 +127,8 @@ export default function WorkList() {
     <section id="work" className="pt-[16svh] tab:pt-[22svh]">
       <div className="mb-[1.2em] flex px-[var(--grid-margin)] text-xxs tab:grid tab:grid-cols-[35fr_25fr_25fr_25fr_10fr] tab:items-center">
         <h2 className="text-xs">Selected work</h2>
-        <div className="hidden text-muted tab:block">Awards</div>
-        <div className="hidden text-muted tab:block">Recognition</div>
+        <div className="hidden text-muted tab:block">Domain</div>
+        <div className="hidden text-muted tab:block">Focus</div>
         <div className="hidden text-muted tab:block">Year</div>
         <div className="hidden tab:block" aria-hidden="true" />
       </div>

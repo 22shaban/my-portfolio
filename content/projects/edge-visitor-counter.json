@@ -1,0 +1,12 @@
+{
+  "slug": "edge-visitor-counter",
+  "title": "Edge Visitor Counter",
+  "year": "2026",
+  "order": 3,
+  "tags": ["Cloudflare Workers", "Workers KV", "Terraform", "esbuild", "TypeScript"],
+  "awards": ["Serverless", "IaC", ""],
+  "hue": 96,
+  "blurb": "A zero-cost telemetry API on Cloudflare Workers and Workers KV, bundled with esbuild and provisioned end to end by Terraform (infra/terraform/main.tf). Strict origin CORS and Cache-Control: no-store guard the read-modify-write; sessionStorage deduplication allows one write per browser session. The client renders a hydration-safe HUD badge in the hero and fails silently when the edge doesn't answer. Built at ₹0/month.",
+  "liveUrl": "https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count",
+  "repoUrl": "https://github.com/22shaban/my-portfolio/tree/main/infra/worker"
+}

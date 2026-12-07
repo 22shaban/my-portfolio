@@ -1,0 +1,12 @@
+{
+  "slug": "terraform-drift-bot",
+  "title": "Terraform Drift Bot",
+  "year": "2026",
+  "order": 2,
+  "tags": ["Terraform", "HCP Terraform", "GitHub Actions", "Cloudflare", "SRE"],
+  "awards": ["SRE", "CI/CD Automation", ""],
+  "hue": 262,
+  "blurb": "Continuous drift detection keeps silent ClickOps edits on Cloudflare edge resources visible. State lives in the HCP Terraform remote backend with automatic locking, and a daily GitHub Actions workflow (Node 22 LTS) runs terraform plan -detailed-exitcode: exit code 2 opens or updates a labeled infra-drift issue with the truncated plan diff, and the next clean plan closes it. Audit health is live on /status. Built at ₹0/month.",
+  "liveUrl": "https://github.com/22shaban/my-portfolio/actions/workflows/terraform-drift.yml",
+  "repoUrl": "https://github.com/22shaban/my-portfolio/blob/main/.github/workflows/terraform-drift.yml"
+}

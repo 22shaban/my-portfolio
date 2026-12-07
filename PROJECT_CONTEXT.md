@@ -321,13 +321,13 @@ D:\For Portfolio\Portfolio Sample 1\
 │       └── WorkDialog.tsx          bottom-sheet project dialog (Escape, focus, Lenis stop, optional live/repo links)
 ├── content/
 │   ├── site.json                   EVERY editable global string (hero → footer)
-│   ├── projects/                   6 placeholder project JSON files (one per project)
-│   │   ├── northwind.json          order 1, hue 28
-│   │   ├── halftone.json           order 2, hue 210
-│   │   ├── atlas.json              order 3, hue 96
-│   │   ├── signal.json             order 4, hue 340
-│   │   ├── orbital.json            order 5, hue 262
-│   │   └── field-notes.json        order 6, hue 46
+│   ├── projects/                   6 project JSON files (one per project)
+│   │   ├── edge-synthetic-monitor.json  order 1, hue 210 — real system
+│   │   ├── terraform-drift-bot.json     order 2, hue 262 — real system
+│   │   ├── edge-visitor-counter.json    order 3, hue 96 — real system
+│   │   ├── signal.json                  order 4, hue 340 — placeholder
+│   │   ├── orbital.json                 order 5, hue 262 — placeholder
+│   │   └── field-notes.json             order 6, hue 46 — placeholder
 │   └── projects.generated.ts       AUTO-GENERATED imports/sort — never edit by hand
 ├── docs/
 │   ├── PROJECT_CONTEXT.md          local duplicate of the tracked reference
@@ -500,16 +500,16 @@ export const nav = site.nav;
 
 ```json
 {
-  "slug": "northwind",
-  "title": "Northwind",
+  "slug": "edge-synthetic-monitor",
+  "title": "Edge Synthetic Monitor",
   "year": "2026",
   "order": 1,
-  "tags": ["Next.js", "WebGL", "GSAP"],
-  "awards": ["Site of the Day", "Developer Award", ""],
-  "hue": 28,
-  "blurb": "A wind-swept brand site with a real-time particle field, scroll-linked camera moves and a type system that stretches with the weather.",
-  "liveUrl": "https://northwind.example",
-  "repoUrl": "https://github.com/22shaban/northwind"
+  "tags": ["Cloudflare Workers", "D1 SQLite", "Terraform", "TypeScript", "Next.js"],
+  "awards": ["Observability", "IaC", ""],
+  "hue": 210,
+  "blurb": "Five-minute synthetic HTTP probes run from Cloudflare Workers Cron Triggers across three live endpoints, writing latency and 24-hour uptime into D1 (serverless SQLite) with 30-day retention. Terraform provisions the Worker, database and cron from infra/terraform/monitor.tf, and a live /status dashboard renders the history as interactive 24-slot uptime strips with UTC/IST timestamps. Built at ₹0/month.",
+  "liveUrl": "https://shabanshaikh.me/status",
+  "repoUrl": "https://github.com/22shaban/my-portfolio/tree/main/infra/monitor"
 }
 ```
 
@@ -521,13 +521,18 @@ Rules enforced by `scripts/build-content.mjs`:
   by `order` ascending; missing/non-numeric `order` becomes `999`; ties break by
   title (`localeCompare`). Output order determines the work index.
 - `tags` → one `.pill` per tag in the row and dialog.
-- `awards` → `awards[0]` and `awards[1]` fill the two desktop award columns
-  (`—` when empty); the dialog joins all non-empty awards with ` · `.
+- `awards` → `awards[0]` and `awards[1]` fill the two desktop columns
+  (labelled *Domain* and *Focus*, `—` when empty); the dialog joins all
+  non-empty awards with ` · `. The real systems use this pair for their
+  role/category (`Observability` · `IaC`, `SRE` · `CI/CD Automation`,
+  `Serverless` · `IaC`). The JSON key stays `awards`; only the visible labels
+  changed.
 - `hue` (0–360) colours the procedural canvas plate. **There are no project
   image assets.** `slug` is the React key and only needs to be stable/unique.
 - `liveUrl` / `repoUrl` are **optional**. When present they render hairline
-  `LIVE SITE ↗` / `SOURCE CODE ↗` links at the bottom of `WorkDialog`. The six
-  shipped project JSON files intentionally omit them, so the dialog is unchanged.
+  `LIVE SITE ↗` / `SOURCE CODE ↗` links at the bottom of `WorkDialog`. The three
+  real systems (orders 1–3) set both; the three placeholder cards (orders 4–6)
+  omit them, so their dialog keeps the original single CTA.
 - There is still **no `image` field**. See §7.6 for images and links.
 
 ### 4.3 How to change X
@@ -1295,9 +1300,11 @@ Prompt template:
 
 > Add a project to this portfolio. Create `content/projects/<slug>.json` with:
 > slug `<slug>`, title `<Title>`, year `<YYYY>`, order `<n>`, tags `["<a>","<b>"]`,
-> awards `["<award or empty>", "<award or empty>", ""]`, hue `<0-360>`, blurb
-> `<one or two sentences>`. Do not edit `content/projects.generated.ts` or any
-> component. Then run `npm run content` and `npx tsc --noEmit`.
+> awards `["<role>", "<category>", ""]`, hue `<0-360>`, blurb
+> `<one or two sentences>`, plus optional `liveUrl` / `repoUrl` (renders the
+> dialog's LIVE SITE and SOURCE CODE buttons). Do not edit
+> `content/projects.generated.ts` or any component. Then run `npm run content`
+> and `npx tsc --noEmit`.
 
 Manual steps:
 
@@ -1379,8 +1386,9 @@ undefined (add a fallback in the component if optional).
 
 ### 7.6 Add real project images/links
 
-> `liveUrl` and `repoUrl` already exist for links: add them to a project's JSON
-> and `WorkDialog` renders the hairline action buttons. No component edit needed.
+> `liveUrl` and `repoUrl` exist and are already set on the three real systems:
+> `WorkDialog` renders the hairline `LIVE SITE` / `SOURCE CODE` buttons with no
+> component edit. Add the same two keys to any new project JSON.
 >
 > Images are still absent. To add one, extend `Project` with an optional `image`,
 > add the field to the JSON + `public/admin/config.yml` (widget `image`,

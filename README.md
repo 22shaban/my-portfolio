@@ -4,8 +4,9 @@ Personal portfolio for a cloud & infrastructure engineer, built on the editorial
 template: oversized serif type, a fog/ink theme pair, a binary preloader, a fluid
 WebGL backdrop and a work index with shader-driven hover reveals.
 
-Content is editable from a browser at `/admin` (Sveltia CMS). The work entries
-currently in `content/projects/` are placeholder projects.
+Content is editable from a browser at `/admin` (Sveltia CMS). The first three work
+entries are live Cloud/DevOps systems; the remaining three cards in
+`content/projects/` are placeholders.
 
 **Placeholder assets.** Fonts are OFL stand-ins; project plates are drawn
 procedurally in `lib/workTextures.ts`. No proprietary fonts, images, videos or
