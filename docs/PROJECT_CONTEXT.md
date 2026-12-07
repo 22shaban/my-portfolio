@@ -125,7 +125,7 @@ The production Next bundle contains `portfolio-visitor-counter`, so
 | Language | `typescript` | `^5.9.3` | 5.9.3 |
 | Types | `@types/node` `^26.6.6`, `@types/react` `^19.3.0`, `@types/react-dom` `^19.3.0`, `@types/three` `^0.187.0` | | |
 
-Node 20+ recommended (CI pins Node 20). No test suite, no ESLint config/dependency,
+Node 22 LTS recommended (CI pins Node 22). No test suite, no ESLint config/dependency,
 no pre-commit hooks, no CI deploy.
 
 ### 2.2 Scripts (`package.json`)
@@ -1216,11 +1216,16 @@ verification). Install with `winget install --id HashiCorp.Terraform -e`.
 
 - Triggers: push/PR to `main`; `permissions: contents: read`; concurrency group
   `ci-${{ github.ref }}` with cancel-in-progress.
-- `web` job (Node 20, npm cache): `npm ci` → `npx tsc --noEmit` →
+- `web` job (Node 22, npm cache): `npm ci` → `npx tsc --noEmit` →
   `npm run build` with `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_COUNTER_API_URL`
   from repo **Variables** (empty is fine). A Variable that was never set arrives
   as an empty string, which `lib/site-meta.ts` treats as unset, so the build
   falls back to the apex URL instead of failing on `new URL("")`.
+- All actions are on their Node 24 runtime majors — `actions/checkout@v7`,
+  `actions/setup-node@v7`, `hashicorp/setup-terraform@v4`; the drift workflow
+  adds `actions/github-script@v9` — so runs carry no "Node.js 20 is deprecated"
+  annotation. That runtime is the action's own Node, independent of
+  `node-version: 22`, which is the Node LTS the project builds on.
 - `terraform` job (Terraform 1.9.8, `terraform_wrapper: false`,
   `working-directory: infra/terraform`): `terraform fmt -check -recursive` →
   `terraform init -backend=false -input=false` → `terraform validate -no-color`.
@@ -1241,10 +1246,10 @@ verification). Install with `winget install --id HashiCorp.Terraform -e`.
   concurrency group `terraform-drift` with `cancel-in-progress: false` (a manual
   run queues behind the scheduled one instead of killing it); 30-minute job
   timeout.
-- Steps: checkout → Node 20 (npm cache keyed on both Worker lockfiles) →
+- Steps: checkout → Node 22 (npm cache keyed on both Worker lockfiles) →
   `npm ci && npm run build` in `infra/worker` and `infra/monitor` (Terraform's
   `file()` and the `lifecycle.precondition` blocks need both bundles) →
-  `hashicorp/setup-terraform@v3` with
+  `hashicorp/setup-terraform@v4` with
   `cli_config_credentials_token: secrets.TF_API_TOKEN` and
   `terraform_wrapper: false` (the wrapper rewrites `-detailed-exitcode` output)
   → `terraform init -input=false` → `terraform plan -detailed-exitcode
@@ -1259,7 +1264,7 @@ verification). Install with `winget install --id HashiCorp.Terraform -e`.
 - The plan step stores the raw exit code in `exitcode` (`$GITHUB_OUTPUT`) and
   always exits 0, so the reporting step owns the job result. Codes: `0` = no
   drift, `2` = drift detected, `1` = error (plan/refresh/init failures).
-- Report step (`actions/github-script@v7`, cwd is the repo root):
+- Report step (`actions/github-script@v9`, cwd is the repo root):
   - `2` → ensure the `infra-drift` label (`d93f0b`); comment the truncated plan
     plus the workflow-run link on the oldest open issue with that label, or
     open `[Infra Drift] Cloudflare Terraform state out of sync with the plan

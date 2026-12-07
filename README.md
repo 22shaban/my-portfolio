@@ -36,7 +36,7 @@ npm run build
 npm run start
 ```
 
-Node 20+ is recommended.
+Node 22 LTS is recommended (CI pins Node 22; the site also builds on Node 24).
 
 ---
 
