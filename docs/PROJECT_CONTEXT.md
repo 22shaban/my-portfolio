@@ -247,6 +247,7 @@ owners of the licensed faces.
 | `NEXT_PUBLIC_COUNTER_API_URL` | Vercel build / local | no | `VisitorCount` renders nothing; no request |
 | `NEXT_PUBLIC_MONITOR_API_URL` | Vercel build / local | no | `/status` dashboard shows "Status feed unavailable"; header `StatusPill` renders nothing |
 | `TF_VAR_cloudflare_api_token` | Terraform shell | yes for apply | Terraform prompts / errors |
+| `TF_VAR_github_token` | Terraform shell | yes for apply | Terraform errors (no default); bind a read-only token to the monitor Worker |
 | `TF_VAR_discord_webhook_url` | Terraform shell | no | reserved; not bound by Terraform right now, so no alerting |
 | `NEXT_PUBLIC_*` are **build-time inlined**. Changing one requires a redeploy. |
 
@@ -308,7 +309,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   ├── api.ts                  shared no-store fetch + shape guard for /status JSON
 │   │   ├── format.ts               UTC · IST timestamp helpers shared by the cards
 │   │   ├── types.ts                MonitorStatus / TargetStatus / CheckSample shapes
-│   │   ├── InfraDriftCard.tsx      Terraform drift summary from the public GitHub API
+│   │   ├── InfraDriftCard.tsx      Terraform drift summary from the monitor's `/drift` proxy
 │   │   ├── StatusDashboard.tsx     /status client dashboard: titles, uptime readout, refresh
 │   │   └── StatusPill.tsx          header dot + status link (renders null on failure)
 │   ├── webgl/
@@ -337,13 +338,13 @@ D:\For Portfolio\Portfolio Sample 1\
 │   ├── terraform/
 │   │   ├── main.tf                 terraform/cloud block, provider, KV namespace, counter Worker + COUNTER_KV
 │   │   ├── monitor.tf              D1 database, monitor Worker (MONITOR_DB), 5-min cron
-│   │   ├── variables.tf            token, account id, worker name, compat date, subdomain, Discord webhook (reserved)
+│   │   ├── variables.tf            tokens, account id, worker name, compat date, subdomain, Discord webhook (reserved)
 │   │   ├── outputs.tf              counter/monitor URLs, KV id, D1 id, API URL hints
 │   │   ├── .terraform.lock.hcl     pins cloudflare 4.52.11 (committed, 4 platform hashes)
 │   │   ├── terraform.tfstate       leftover local state after the HCP Terraform migration (gitignored)
 │   │   └── .terraform/             provider cache (gitignored)
 │   ├── monitor/
-│   │   ├── src/index.ts            Worker: scheduled probes, retention prune, Discord alert, GET /status
+│   │   ├── src/index.ts            Worker: scheduled probes, retention prune, Discord alert, GET /status, GET /drift
 │   │   ├── schema.sql              D1 `checks` table + idx_checks_target_time
 │   │   ├── package.json            wrangler dev/deploy, esbuild build, tsc typecheck
 │   │   ├── package-lock.json       monitor deps lock (committed)
@@ -351,7 +352,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   ├── wrangler.toml           local dev config; D1/cron bindings commented out
 │   │   ├── .gitignore              node_modules/, dist/, .wrangler/, .dev.vars
 │   │   ├── node_modules/           local install (gitignored)
-│   │   └── dist/index.js           esbuild bundle (~6 KB) uploaded by Terraform (gitignored)
+│   │   └── dist/index.js           esbuild bundle (~10 KB) uploaded by Terraform (gitignored)
 │   └── worker/
 │       ├── src/index.ts            Worker: POST /hit, GET /count, CORS, KV read-modify-write
 │       ├── package.json            wrangler dev/deploy, esbuild build, tsc typecheck
@@ -775,7 +776,9 @@ Conventions:
   (`.work-title-row` + `.work-title-clone`); hover/focus rolls up with
   `yPercent -110` and a `0.06` stagger over `0.8s`, scrubbed via
   `tweenTo("end")` / `tweenTo(0)` with `expo.out`. Both `mouseenter/leave` and
-  `focusin/out` drive it.
+  `focusin/out` drive it. Spaces render as NBSP (a whitespace-only inline-block
+  collapses to 0px, which fused multi-word titles) and the title element adds
+  `[word-spacing:0.16em]`, so `EDGE SYNTHETIC MONITOR` keeps a clean gap.
 - `HoverPreview` is desktop-pointer only (`(hover: none)` returns early), fixed,
   `pointer-events-none`, z-95, follows the cursor with a 0.16 lerp and slight
   tilt; hides on scroll and when the dialog opens.
@@ -806,8 +809,8 @@ Conventions:
 
 - `--grid-margin` is 24px on every breakpoint; `--grid-gutter` 10px → 24px at
   `tab`. Sections use `px-[var(--grid-margin)]`.
-- Work index uses `tab:grid-cols-[35fr_25fr_25fr_25fr_10fr]` (title, award 1,
-  award 2, year, view). Changing the number of columns requires editing both the
+- Work index uses `tab:grid-cols-[35fr_25fr_25fr_25fr_10fr]` (title, domain,
+  focus, year, view). Changing the number of columns requires editing both the
   header row and each article row.
 - Footer is `grid-cols-2` → `tab:grid-cols-3` → `desktop:grid-cols-6`.
 - Hero uses `svh` units and `min-h-svh`; mobile browser chrome resizing is why
@@ -933,8 +936,9 @@ Base URL: `https://portfolio-edge-monitor.shabanshaikhit.workers.dev`
 | --- | --- | --- |
 | cron `*/5 * * * *` | probes the three targets, stores one `checks` row each, prunes >30 days, alerts Discord on failure | — |
 | `GET /status` | per-target latest sample, 24h uptime, average latency, last 24 samples | `200` JSON (see shape below) |
+| `GET /drift` | edge-cached drift-workflow summary (5-min TTL) | `200` JSON (see shape below) |
 | `OPTIONS *` | CORS preflight | `204`, empty body |
-| `POST /status` | wrong method | `405 {"error":"method_not_allowed"}` |
+| non-GET on `/status` or `/drift` | wrong method | `405 {"error":"method_not_allowed"}` |
 | anything else | unknown route | `404 {"error":"not_found"}` |
 | D1 throws | storage failure | `503 {"error":"monitor_unavailable"}` |
 
@@ -944,7 +948,7 @@ Targets, in order: `https://shabanshaikh.me`,
 followed) is `200–399`; any exception records status `0`. Requests time out
 after 10s and the body is cancelled, so cron cost stays tiny.
 
-Response shape (mirrored in `components/status/types.ts`):
+Response shape for `/status` (mirrored in `components/status/types.ts`):
 
 ```json
 {
@@ -971,8 +975,9 @@ Response shape (mirrored in `components/status/types.ts`):
 - `uptime_24h` is a percentage rounded to one decimal; average latency ignores
   failed checks (status `0`), so it stays meaningful during outages.
 - CORS allow-list is exactly `https://shabanshaikh.me` and
-  `http://localhost:3000`, with the apex as fallback; all JSON is
-  `no-store` with `Vary: Origin`.
+  `http://localhost:3000`, with the apex as fallback; every JSON response carries
+  `Vary: Origin`. `/status` and all error JSON are `no-store`; `/drift` answers
+  are `public, max-age=300` (see below).
 - Discord alerting is supported by the Worker but **not Terraform-managed yet**:
   Cloudflare rejects an empty secret binding, so no `DISCORD_WEBHOOK_URL` block is
   applied. The `discord_webhook_url` variable is reserved for later. Until the
@@ -983,6 +988,43 @@ Response shape (mirrored in `components/status/types.ts`):
   on every run.
 - D1 types and `ScheduledController` are declared locally, mirroring the counter
   Worker, so `npx tsc -p infra/monitor` needs no extra install.
+
+`GET /drift` proxy (same CORS allow-list, `Vary: Origin`, `OPTIONS` handling):
+
+```json
+{
+  "status": "in_sync | drift | error | unavailable",
+  "last_audited": "ISO-8601 | null",
+  "trigger": "schedule | manual | null",
+  "run_url": "https://github.com/…/actions/runs/123 | null",
+  "issue_url": "https://github.com/…/issues/7 | null"
+}
+```
+
+- On a cache miss it reads GitHub twice, in parallel, with
+  `User-Agent: portfolio-edge-monitor/1.0`, `Accept: application/vnd.github+json`
+  and the same 10s timeout: the workflow's latest **completed** run
+  (`…/terraform-drift.yml/runs?per_page=1&status=completed`) and the open
+  `infra-drift` issues (`…/issues?labels=infra-drift&state=open&per_page=1`).
+  When the `GITHUB_TOKEN` secret is bound (Terraform `github_token`, §6.5), the
+  Worker adds `Authorization: Bearer <token>`; the token is trimmed and an
+  empty/whitespace value is treated as unset. It needs only public-repo read
+  access, and the request still works unauthenticated without it.
+- Open `infra-drift` issue → `drift` (with `issue_url`); `success` conclusion →
+  `in_sync`; `failure`/`timed_out` → `error`; a failed/rate-limited read, no run
+  or a cancelled run → `unavailable`. `trigger` maps `schedule` → `schedule` and
+  every other event → `manual`.
+- `caches.default` is keyed on the request URL and stores the **payload only**,
+  so the CORS headers are rebuilt for each caller's `Origin`. Definitive answers
+  are cached for 300s (`Cache-Control: public, max-age=300`); a GitHub failure
+  returns `unavailable` with `Cache-Control: no-store` and is retried on the
+  next request. Two reads per 5-minute window keeps every visitor well under
+  GitHub's rate limit, since browsers never call GitHub. Workers share egress
+  IPs, so the 60 req/h unauthenticated budget is shared with other tenants; the
+  token is what keeps a busy colo from starving the proxy.
+- The card (`InfraDriftCard.tsx`) reads this proxy instead of `api.github.com`;
+  the `NEXT_PUBLIC_MONITOR_API_URL` build-time var must be set, otherwise it
+  falls back to `Audit unavailable`.
 
 Initialise the remote schema once after `terraform apply`:
 
@@ -1035,21 +1077,20 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
   also bumps a `refreshToken` prop handed to `InfraDriftCard`, so one click
   refetches the monitor and both GitHub endpoints together.
 - `InfraDriftCard.tsx` sits below the three target cards and summarises the daily
-  Terraform drift workflow with two token-free `api.github.com` reads, both
-  `cache: "no-store"` + `Accept: application/vnd.github+json`:
-  `…/repos/22shaban/my-portfolio/actions/workflows/terraform-drift.yml/runs?per_page=1&status=completed`
-  and `…/issues?labels=infra-drift&state=open&per_page=1`. An open `infra-drift`
-  issue wins → `Drift detected` (`text-down`/`bg-down`, linked to that issue);
-  otherwise a `success` run → `In sync · 0 drift` (`text-ok`/`bg-ok`); a
-  `failure`/`timed_out` run → `Audit error` (`text-down`); a failed or
-  rate-limited request (60/h unauthenticated), or a cancelled run →
-  `Audit unavailable` (`text-muted`). Nothing throws, so the rest of `/status`
-  is never affected, and the card also renders in the "Status feed unavailable"
-  state because it reads a different API.
+  Terraform drift workflow through the monitor's cached `GET /drift` proxy
+  (§6.3): one `cache: "no-store"` fetch of
+  `${NEXT_PUBLIC_MONITOR_API_URL}/drift`, validated field by field. An open
+  `infra-drift` issue → `Drift detected` (`text-down`/`bg-down`, linked to that
+  issue); `in_sync` → `In sync · 0 drift` (`text-ok`/`bg-ok`); `error` →
+  `Audit error` (`text-down`); `unavailable` (proxy down, GitHub rate-limited or
+  a cancelled run) → `Audit unavailable` (`text-muted`). A missing env var,
+  network failure or bad payload keeps the same silent fallback. Nothing throws,
+  so the rest of `/status` is never affected, and the card also renders in the
+  "Status feed unavailable" state because it calls a different endpoint.
 - Its metadata row mirrors the target cards: `Status`, `Last audited`
-  (`formatTimestamp()` on `run_started_at`, UTC · IST), `Trigger` (`Schedule`
-  when `event === "schedule"`, else `Manual`) and a hairline
-  `View audit run ↗` button to the run's `html_url`.
+  (`formatTimestamp()` on `last_audited`, UTC · IST), `Trigger` (`Schedule`
+  when `trigger === "schedule"`, `Manual` when `manual`, else `—`) and a hairline
+  `View audit run ↗` button to `run_url`.
 - `format.ts` owns `formatTimestamp()` / `formatIstTime()`, so the dashboard and
   the drift card format time identically.
 - `StatusPill.tsx` renders `null` until the API answers, then links to `/status`
@@ -1094,11 +1135,13 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
   creates the database; the schema is applied separately with `schema.sql`.
 - `locals.monitor_bundle = "${path.module}/../monitor/dist/index.js"` with the
   same `try(file(...), "")` + `lifecycle.precondition` pattern as the counter.
-- `cloudflare_workers_script.monitor`: `module = true`, `compatibility_date`, and
+- `cloudflare_workers_script.monitor`: `module = true`, `compatibility_date`,
   a `d1_database_binding { name = "MONITOR_DB", database_id =
-  cloudflare_d1_database.monitor.id }`. **No Discord secret binding is applied**
-  while the webhook is empty: Cloudflare rejects an empty value, so alerting stays
-  off until the secret is added manually.
+  cloudflare_d1_database.monitor.id }`, and a
+  `secret_text_binding { name = "GITHUB_TOKEN", text = var.github_token }` that
+  the `/drift` proxy sends as `Authorization: Bearer …`. **No Discord secret
+  binding is applied** while the webhook is empty: Cloudflare rejects an empty
+  value, so alerting stays off until the secret is added manually.
 - `cloudflare_workers_cron_trigger.monitor`: `script_name =
   cloudflare_workers_script.monitor.name`, `schedules = ["*/5 * * * *"]`.
 - D1 binding ids are computed, so the first apply creates the database, then the
@@ -1113,6 +1156,7 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
 | `worker_name` | string | `portfolio-visitor-counter` | validated lowercase script-name regex |
 | `compatibility_date` | string | `2025-06-01` | Worker runtime compat date for both scripts |
 | `workers_subdomain` | string | `""` | only used for the URL outputs |
+| `github_token` | string, sensitive | — | required, validated non-empty; read-only GitHub token bound as the monitor Worker's `GITHUB_TOKEN` secret |
 | `discord_webhook_url` | string, sensitive | `""` | reserved for future Terraform-managed alerting; currently unused |
 
 `outputs.tf`
@@ -1172,7 +1216,7 @@ npm run build          # esbuild → dist/index.js (~1.9 KB ESM)
 cd "..\monitor"
 npm install
 npm run typecheck
-npm run build          # esbuild → dist/index.js (~6 KB ESM)
+npm run build          # esbuild → dist/index.js (~10 KB ESM)
 
 # 2. Apply the infrastructure (account ID prefilled)
 cd "..\terraform"
@@ -1180,7 +1224,9 @@ terraform login                     # once per machine (token → ~/.terraform.d
 terraform init                      # links `portfolio-cloudflare`; accept the state migration prompt
 terraform apply -var="cloudflare_account_id=506dbc0a298b38bb44d968c295eb3dae"
 # Runs locally (workspace = Local execution mode), state stays in HCP Terraform.
-# Terraform prompts for var.cloudflare_api_token (hidden input).
+# Terraform prompts for var.cloudflare_api_token and var.github_token (both
+# hidden). Use a read-only fine-grained token for the latter; it is bound to the
+# monitor Worker as GITHUB_TOKEN and used only by /drift.
 # Discord alerting is not wired up yet; add the secret manually if needed.
 
 # 3. Initialise the monitor schema once (remote D1)
@@ -1212,7 +1258,9 @@ terraform apply `
 ```
 
 Token handling: never write a token into tracked files. Use the prompt or
-`$env:TF_VAR_cloudflare_api_token = (Read-Host -MaskInput)`. Terraform itself is
+`$env:TF_VAR_cloudflare_api_token = (Read-Host -MaskInput)`. `TF_VAR_github_token`
+is also required (no default) — use a read-only fine-grained token, e.g.
+`$env:TF_VAR_github_token = (Read-Host -MaskInput)`. Terraform itself is
 **not installed system-wide** on this Windows machine (a temp copy exists at
 `C:\Users\Shaikh\AppData\Local\Temp\opencode\tf\terraform.exe` from earlier
 verification). Install with `winget install --id HashiCorp.Terraform -e`.
@@ -1260,7 +1308,8 @@ verification). Install with `winget install --id HashiCorp.Terraform -e`.
   → `terraform init -input=false` → `terraform plan -detailed-exitcode
   -no-color -input=false`, teed to `infra/terraform/plan.txt`.
 - Plan env: `TF_VAR_cloudflare_api_token` (`secrets.CLOUDFLARE_API_TOKEN`),
-  `TF_VAR_cloudflare_account_id` (`secrets.CLOUDFLARE_ACCOUNT_ID`) and
+  `TF_VAR_cloudflare_account_id` (`secrets.CLOUDFLARE_ACCOUNT_ID`),
+  `TF_VAR_github_token` (`secrets.GH_READONLY_TOKEN`) and
   `TF_VAR_workers_subdomain=shabanshaikhit` (the live deployment's subdomain, so
   plans and applies agree). Apply once with the same variable after the state
   migration, or the state's `null` URL outputs show up as a permanent
@@ -1279,16 +1328,19 @@ verification). Install with `winget install --id HashiCorp.Terraform -e`.
     issue and close it (`state_reason: completed`); no-op when none exist.
   - `1`, or a missing exit code → `core.setFailed` with the workflow-run URL.
 - Required repo secrets: `TF_API_TOKEN` (HCP Terraform token with access to
-  `portfolio-cloudflare`), `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+  `portfolio-cloudflare`), `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+  `GH_READONLY_TOKEN` (same read-only token as `github_token`, so the plan's
+  `secret_text_binding` matches apply and stays at 0 drift).
   `issues: write` also requires the repo/org to allow write tokens for Actions
   (Settings → Actions → General).
 - Scheduled runs only start from the default branch (`main`); a manual dispatch
   can target any branch. The full plan stays in the run log (`plan.txt` is not
   uploaded as an artifact).
-- The `/status` page surfaces this workflow through `InfraDriftCard` (§6.4). The
-  contract is the label name `infra-drift`, the reporting step that opens/closes
-  those issues, and the job's `success` conclusion — renaming the label or
-  removing the report step silently downgrades the card to `Audit unavailable`.
+- The `/status` page surfaces this workflow through `InfraDriftCard` (§6.4),
+  which reads the monitor's cached `/drift` proxy (§6.3). The contract is the
+  label name `infra-drift`, the reporting step that opens/closes those issues,
+  and the job's `success` conclusion — renaming the label or removing the report
+  step silently downgrades the card to `Audit unavailable`.
 
 ---
 
@@ -1502,6 +1554,8 @@ Invoke-WebRequest https://portfolio-visitor-counter.shabanshaikhit.workers.dev/h
 
 # Live monitor
 Invoke-WebRequest https://portfolio-edge-monitor.shabanshaikhit.workers.dev/status -UseBasicParsing
+Invoke-WebRequest https://portfolio-edge-monitor.shabanshaikhit.workers.dev/drift -UseBasicParsing `
+  -Headers @{ Origin='https://shabanshaikh.me' }   # 200 + {"status":"in_sync",…}
 Invoke-WebRequest https://portfolio-edge-monitor.shabanshaikhit.workers.dev/status -Method Options `
   -Headers @{ Origin='https://shabanshaikh.me' } -UseBasicParsing   # 204 + CORS
 
@@ -1532,7 +1586,7 @@ Known failure modes:
 | `/status` shows "No data" after deploy | Cron hasn't run yet (up to 5 min) or the D1 schema was never applied |
 | Monitor `/status` returns 503 | `MONITOR_DB` binding missing (local `wrangler.toml`) or D1 schema absent |
 | Header status link is missing | Expected when the monitor env var is unset or the fetch fails; it fails silently |
-| Drift card says "Audit unavailable" | Unauthenticated GitHub API rate limit (60/h per IP), offline, or the repo/label was renamed; it retries on the next load/refresh |
+| Drift card says "Audit unavailable" | Monitor `/drift` not deployed/answering, `NEXT_PUBLIC_MONITOR_API_URL` missing at build, offline, or GitHub rate-limited the Worker (a missing/expired `GITHUB_TOKEN` leaves only the shared 60 req/h budget); it retries on the next load/refresh |
 | Drift card says "Audit error" | The latest completed drift run failed — open `View audit run` and read the plan/init error |
 | `terraform apply` complains about the monitor bundle | Build `infra/monitor` first — same `try(file(...))` + precondition pattern |
 | `terraform validate` fails on a fresh clone | Run `terraform init -backend=false` first |

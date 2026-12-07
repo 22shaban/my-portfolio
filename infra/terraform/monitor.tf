@@ -27,6 +27,14 @@ resource "cloudflare_workers_script" "monitor" {
     database_id = cloudflare_d1_database.monitor.id
   }
 
+  # Read-only token for the /drift GitHub reads. It is optional at runtime: the
+  # Worker falls back to unauthenticated requests, but Workers share egress IPs
+  # and would otherwise compete for the shared 60 req/h budget.
+  secret_text_binding {
+    name = "GITHUB_TOKEN"
+    text = var.github_token
+  }
+
   # Discord alerting is intentionally not Terraform-managed yet: Cloudflare
   # rejects an empty secret binding. The Worker still reads DISCORD_WEBHOOK_URL
   # if the secret is added manually (wrangler/dashboard) later.

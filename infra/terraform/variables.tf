@@ -32,6 +32,17 @@ variable "workers_subdomain" {
   default     = ""
 }
 
+variable "github_token" {
+  description = "Read-only GitHub token used by the monitor Worker's /drift proxy to lift GitHub's 60 req/h unauthenticated limit (Workers share egress IPs). Needs only public-repo read access."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(trimspace(var.github_token)) > 0
+    error_message = "github_token must be a non-empty GitHub token; create a read-only fine-grained token for the portfolio repo."
+  }
+}
+
 variable "discord_webhook_url" {
   description = "Reserved for future Terraform-managed monitor alerting. Not currently bound because Cloudflare rejects an empty secret."
   type        = string

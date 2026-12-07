@@ -7,31 +7,33 @@ import { ArrowUpRight } from "@/components/ui/icons";
 import HoverPreview, { type HoverItem } from "./HoverPreview";
 import WorkDialog from "./WorkDialog";
 
+/**
+ * Each glyph is its own inline-block so GSAP can roll characters individually.
+ * A normal space inside a whitespace-only inline-block collapses to 0px (which
+ * fused multi-word titles together), so spaces render as NBSP and the title
+ * element adds `word-spacing` on top for editorial separation.
+ */
+function titleChars(title: string, prefix: string) {
+  return title.split("").map((ch, i) => (
+    <span
+      key={`${prefix}-${i}`}
+      className="work-title-ch"
+      style={{ ["--ci" as string]: i }}
+    >
+      {ch === " " ? "\u00a0" : ch}
+    </span>
+  ));
+}
+
 function SplitTitle({ title }: { title: string }) {
   return (
     <span className="work-title">
       <span className="sr-only">{title}</span>
       <span className="work-title-row" aria-hidden="true">
-        {title.split("").map((ch, i) => (
-          <span
-            key={`a-${i}`}
-            className="work-title-ch"
-            style={{ ["--ci" as string]: i }}
-          >
-            {ch}
-          </span>
-        ))}
+        {titleChars(title, "a")}
       </span>
       <span className="work-title-row work-title-clone" aria-hidden="true">
-        {title.split("").map((ch, i) => (
-          <span
-            key={`b-${i}`}
-            className="work-title-ch"
-            style={{ ["--ci" as string]: i }}
-          >
-            {ch}
-          </span>
-        ))}
+        {titleChars(title, "b")}
       </span>
     </span>
   );
@@ -145,7 +147,7 @@ export default function WorkList() {
             <div className="flex items-start gap-x-[1em] px-[var(--grid-margin)] py-[1.2em] tab:grid tab:grid-cols-[35fr_25fr_25fr_25fr_10fr] tab:items-center tab:gap-x-0 tab:py-[1em]">
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-[0.35em]">
-                  <h3 className="display text-m tab:text-[var(--text-ml)] desktop:text-l">
+                  <h3 className="display text-m tab:text-[var(--text-ml)] desktop:text-l [word-spacing:0.16em]">
                     <SplitTitle title={p.title} />
                   </h3>
                   <span className="shrink-0 text-xxs text-muted">

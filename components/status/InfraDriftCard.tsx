@@ -5,30 +5,46 @@ import { ArrowUpRight } from "@/components/ui/icons";
 import { formatTimestamp } from "./format";
 
 /**
- * Public, token-free reads of the drift workflow. Unauthenticated GitHub API
- * calls are limited to 60/hour per IP, so both requests fail soft: the card
- * shows a muted fallback instead of disturbing the rest of `/status`.
+ * The monitor Worker proxies the two public drift reads behind a five-minute
+ * edge cache (`GET /drift`), so browsers never hit GitHub's 60 req/h
+ * unauthenticated API directly. A missing env var, network failure, bad payload
+ * or non-2xx response fails soft: the card shows a muted fallback instead of
+ * disturbing the rest of `/status`.
  */
-const RUNS_URL =
-  "https://api.github.com/repos/22shaban/my-portfolio/actions/workflows/terraform-drift.yml/runs?per_page=1&status=completed";
-const ISSUES_URL =
-  "https://api.github.com/repos/22shaban/my-portfolio/issues?labels=infra-drift&state=open&per_page=1";
+const API_URL = process.env.NEXT_PUBLIC_MONITOR_API_URL?.replace(/\/+$/, "");
+
+type ProxyStatus = "in_sync" | "drift" | "error" | "unavailable";
 
 type AuditStatus = "drift" | "in-sync" | "error" | "unavailable";
 
-type AuditRun = {
-  htmlUrl: string;
-  /** GitHub's run conclusion; `null` only while a run is still going. */
-  conclusion: string | null;
-  event: string;
-  /** When the audit actually ran (UTC ISO-8601). */
-  startedAt: string | null;
+type DriftPayload = {
+  status: ProxyStatus;
+  last_audited: string | null;
+  trigger: "schedule" | "manual" | null;
+  run_url: string | null;
+  issue_url: string | null;
 };
 
 type AuditReport = {
   status: AuditStatus;
-  run: AuditRun | null;
+  lastAudited: string | null;
+  trigger: "schedule" | "manual" | null;
+  runUrl: string | null;
   issueUrl: string | null;
+};
+
+const PROXY_STATUSES: ProxyStatus[] = [
+  "in_sync",
+  "drift",
+  "error",
+  "unavailable",
+];
+
+const STATUS_MAP: Record<ProxyStatus, AuditStatus> = {
+  in_sync: "in-sync",
+  drift: "drift",
+  error: "error",
+  unavailable: "unavailable",
 };
 
 const LABELS: Record<AuditStatus, string> = {
@@ -52,91 +68,66 @@ const DOTS: Record<AuditStatus, string> = {
   unavailable: "bg-muted",
 };
 
-async function fetchJson(url: string): Promise<unknown> {
-  try {
-    const response = await fetch(url, {
-      headers: { Accept: "application/vnd.github+json" },
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-    return (await response.json()) as unknown;
-  } catch {
-    // Offline, blocked, rate-limited or CORS: treat as "no answer".
+function readDriftPayload(value: unknown): DriftPayload | null {
+  if (typeof value !== "object" || value === null) return null;
+
+  const data = value as Partial<DriftPayload>;
+  if (
+    typeof data.status !== "string" ||
+    !PROXY_STATUSES.includes(data.status as ProxyStatus)
+  ) {
     return null;
   }
-}
-
-function readRun(payload: unknown): AuditRun | null {
-  if (typeof payload !== "object" || payload === null) return null;
-  const runs = (payload as { workflow_runs?: unknown }).workflow_runs;
-  if (!Array.isArray(runs) || runs.length === 0) return null;
-
-  const first: unknown = runs[0];
-  if (typeof first !== "object" || first === null) return null;
-
-  const run = first as Record<string, unknown>;
-  if (typeof run.html_url !== "string") return null;
 
   return {
-    htmlUrl: run.html_url,
-    conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
-    event: typeof run.event === "string" ? run.event : "",
-    startedAt:
-      typeof run.run_started_at === "string"
-        ? run.run_started_at
-        : typeof run.created_at === "string"
-          ? run.created_at
-          : null,
+    status: data.status as ProxyStatus,
+    last_audited:
+      typeof data.last_audited === "string" ? data.last_audited : null,
+    trigger:
+      data.trigger === "schedule" || data.trigger === "manual"
+        ? data.trigger
+        : null,
+    run_url: typeof data.run_url === "string" ? data.run_url : null,
+    issue_url: typeof data.issue_url === "string" ? data.issue_url : null,
   };
 }
 
-function readOpenIssue(payload: unknown): { htmlUrl: string } | null {
-  if (!Array.isArray(payload)) return null;
+const FALLBACK: AuditReport = {
+  status: "unavailable",
+  lastAudited: null,
+  trigger: null,
+  runUrl: null,
+  issueUrl: null,
+};
 
-  const issue = payload.find((item) => {
-    if (typeof item !== "object" || item === null) return false;
-    const record = item as Record<string, unknown>;
-    // The issues endpoint also returns pull requests; ignore those.
-    return (
-      (record.pull_request === undefined || record.pull_request === null) &&
-      typeof record.html_url === "string"
-    );
-  });
+async function requestAudit(): Promise<AuditReport> {
+  if (!API_URL) return FALLBACK;
 
-  return issue
-    ? { htmlUrl: (issue as Record<string, unknown>).html_url as string }
-    : null;
+  try {
+    const response = await fetch(`${API_URL}/drift`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!response.ok) return FALLBACK;
+
+    const payload = readDriftPayload(await response.json());
+    if (!payload) return FALLBACK;
+
+    return {
+      status: STATUS_MAP[payload.status],
+      lastAudited: payload.last_audited,
+      trigger: payload.trigger,
+      runUrl: payload.run_url,
+      issueUrl: payload.issue_url,
+    };
+  } catch {
+    // Offline, blocked, CORS or a bad URL: treat as "no answer".
+    return FALLBACK;
+  }
 }
 
 /** A single report for this page load; `refreshAudit()` bypasses it. */
 let pending: Promise<AuditReport> | null = null;
-
-async function requestAudit(): Promise<AuditReport> {
-  const [runsPayload, issuesPayload] = await Promise.all([
-    fetchJson(RUNS_URL),
-    fetchJson(ISSUES_URL),
-  ]);
-
-  // `null` means the request failed; an empty array is a valid "no issue".
-  const issuesKnown = Array.isArray(issuesPayload);
-  const issue = readOpenIssue(issuesPayload);
-  const run = readRun(runsPayload);
-
-  if (issue) {
-    return { status: "drift", run, issueUrl: issue.htmlUrl };
-  }
-  if (!issuesKnown || !run) {
-    return { status: "unavailable", run, issueUrl: null };
-  }
-  if (run.conclusion === "success") {
-    return { status: "in-sync", run, issueUrl: null };
-  }
-  if (run.conclusion === "failure" || run.conclusion === "timed_out") {
-    return { status: "error", run, issueUrl: null };
-  }
-  // Cancelled/skipped/neutral runs are not a completed audit either way.
-  return { status: "unavailable", run, issueUrl: null };
-}
 
 function getAudit(): Promise<AuditReport> {
   pending ??= requestAudit();
@@ -149,8 +140,8 @@ function refreshAudit(): Promise<AuditReport> {
 }
 
 /**
- * Live summary of the daily Terraform drift workflow, read from the public
- * GitHub API in the browser. `refreshToken` is bumped by the dashboard's
+ * Live summary of the daily Terraform drift workflow, read through the edge
+ * monitor's cached `/drift` proxy. `refreshToken` is bumped by the dashboard's
  * `↻ REFRESH` button so one click refreshes both the monitor and the audit.
  *
  * Nothing renders here until the first request settles, so the prerendered HTML
@@ -178,11 +169,12 @@ export default function InfraDriftCard({
   }, [refreshToken]);
 
   const status = report?.status;
-  const trigger = report?.run
-    ? report.run.event === "schedule"
+  const trigger =
+    report?.trigger === "schedule"
       ? "Schedule"
-      : "Manual"
-    : "—";
+      : report?.trigger === "manual"
+        ? "Manual"
+        : "—";
 
   return (
     <article
@@ -235,7 +227,7 @@ export default function InfraDriftCard({
             <div className="min-w-0">
               <dt className="text-muted">Last audited</dt>
               <dd className="mt-[0.25em] text-s" suppressHydrationWarning>
-                {formatTimestamp(report.run?.startedAt ?? null)}
+                {formatTimestamp(report.lastAudited)}
               </dd>
             </div>
 
@@ -245,9 +237,9 @@ export default function InfraDriftCard({
             </div>
           </dl>
 
-          {report.run ? (
+          {report.runUrl ? (
             <a
-              href={report.run.htmlUrl}
+              href={report.runUrl}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-[0.5em] border border-line bg-panel px-[1em] py-[0.7em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg"
