@@ -306,7 +306,9 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   └── icons.tsx               inline SVG icons (arrows, refresh, check, folder, grid, close, smiley, plane)
 │   ├── status/
 │   │   ├── api.ts                  shared no-store fetch + shape guard for /status JSON
+│   │   ├── format.ts               UTC · IST timestamp helpers shared by the cards
 │   │   ├── types.ts                MonitorStatus / TargetStatus / CheckSample shapes
+│   │   ├── InfraDriftCard.tsx      Terraform drift summary from the public GitHub API
 │   │   ├── StatusDashboard.tsx     /status client dashboard: titles, uptime readout, refresh
 │   │   └── StatusPill.tsx          header dot + status link (renders null on failure)
 │   ├── webgl/
@@ -673,7 +675,9 @@ Metadata routes: `/robots.txt`, `/sitemap.xml`, `/icon.svg`, `/apple-icon.png`,
 - Don't render different markup based on `window` during the first render.
 - `StatusDashboard` only formats timestamps after the fetch settles, and the
   uptime readout is inert markup until a hover/focus sets state — both keep
-  SSR/CSR output identical.
+  SSR/CSR output identical. `InfraDriftCard` does the same: the server and the
+  first client render both print its static `Checking audit…` line, and dates
+  appear only after the GitHub request resolves.
 
 ### 5.4 GSAP
 
@@ -1022,7 +1026,27 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
   Uptime/latency use semantic tokens only — no hex values.
 - The `GENERATED` block carries the hairline `↻ REFRESH` button (`border-line`,
   `bg-panel`), disabled while fetching and held for ~420ms so the state is
-  visible. A failed refresh keeps the last good payload on screen.
+  visible. A failed refresh keeps the last good payload on screen. The button
+  also bumps a `refreshToken` prop handed to `InfraDriftCard`, so one click
+  refetches the monitor and both GitHub endpoints together.
+- `InfraDriftCard.tsx` sits below the three target cards and summarises the daily
+  Terraform drift workflow with two token-free `api.github.com` reads, both
+  `cache: "no-store"` + `Accept: application/vnd.github+json`:
+  `…/repos/22shaban/my-portfolio/actions/workflows/terraform-drift.yml/runs?per_page=1&status=completed`
+  and `…/issues?labels=infra-drift&state=open&per_page=1`. An open `infra-drift`
+  issue wins → `Drift detected` (`text-down`/`bg-down`, linked to that issue);
+  otherwise a `success` run → `In sync · 0 drift` (`text-ok`/`bg-ok`); a
+  `failure`/`timed_out` run → `Audit error` (`text-down`); a failed or
+  rate-limited request (60/h unauthenticated), or a cancelled run →
+  `Audit unavailable` (`text-muted`). Nothing throws, so the rest of `/status`
+  is never affected, and the card also renders in the "Status feed unavailable"
+  state because it reads a different API.
+- Its metadata row mirrors the target cards: `Status`, `Last audited`
+  (`formatTimestamp()` on `run_started_at`, UTC · IST), `Trigger` (`Schedule`
+  when `event === "schedule"`, else `Manual`) and a hairline
+  `View audit run ↗` button to the run's `html_url`.
+- `format.ts` owns `formatTimestamp()` / `formatIstTime()`, so the dashboard and
+  the drift card format time identically.
 - `StatusPill.tsx` renders `null` until the API answers, then links to `/status`
   as `● STATUS ↗` (6px `bg-ok`/`bg-down`/`bg-muted` dot + uppercase text +
   `ArrowUpRight`). It is a `next/link`, so `/` → `/status` is a client
@@ -1251,6 +1275,10 @@ verification). Install with `winget install --id HashiCorp.Terraform -e`.
 - Scheduled runs only start from the default branch (`main`); a manual dispatch
   can target any branch. The full plan stays in the run log (`plan.txt` is not
   uploaded as an artifact).
+- The `/status` page surfaces this workflow through `InfraDriftCard` (§6.4). The
+  contract is the label name `infra-drift`, the reporting step that opens/closes
+  those issues, and the job's `success` conclusion — renaming the label or
+  removing the report step silently downgrades the card to `Audit unavailable`.
 
 ---
 
@@ -1491,6 +1519,8 @@ Known failure modes:
 | `/status` shows "No data" after deploy | Cron hasn't run yet (up to 5 min) or the D1 schema was never applied |
 | Monitor `/status` returns 503 | `MONITOR_DB` binding missing (local `wrangler.toml`) or D1 schema absent |
 | Header status link is missing | Expected when the monitor env var is unset or the fetch fails; it fails silently |
+| Drift card says "Audit unavailable" | Unauthenticated GitHub API rate limit (60/h per IP), offline, or the repo/label was renamed; it retries on the next load/refresh |
+| Drift card says "Audit error" | The latest completed drift run failed — open `View audit run` and read the plan/init error |
 | `terraform apply` complains about the monitor bundle | Build `infra/monitor` first — same `try(file(...))` + precondition pattern |
 | `terraform validate` fails on a fresh clone | Run `terraform init -backend=false` first |
 | `terraform apply` complains about the bundle | Build `infra/worker` first (`try(file(...))` → `""` → precondition) |
@@ -1541,6 +1571,8 @@ Known failure modes:
 | D1 schema/retention | `infra/monitor/schema.sql` + `runChecks()` |
 | Status page shell/SEO | `app/status/page.tsx` + `app/sitemap.ts` |
 | Status dashboard/strip | `components/status/StatusDashboard.tsx` (titles, readout, refresh) |
+| Terraform drift card | `components/status/InfraDriftCard.tsx` (+ `.github/workflows/terraform-drift.yml`) |
+| Status timestamp format | `components/status/format.ts` |
 | Footer status pill | `components/status/StatusPill.tsx` (mounted in `Header.tsx`) |
 | Monitor payload types/fetch | `components/status/types.ts`, `components/status/api.ts` |
 | Status colours | `--c-ok` / `--c-down` in `globals.css` |

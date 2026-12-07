@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getMonitorStatus, refreshMonitorStatus } from "./api";
+import InfraDriftCard from "./InfraDriftCard";
+import { formatIstTime, formatTimestamp } from "./format";
 import { RefreshIcon } from "@/components/ui/icons";
 import type {
   CheckSample,
@@ -30,55 +32,6 @@ const TARGET_TITLES: Record<string, string> = {
 
 /** Minimum time the refresh button stays busy so its state is perceptible. */
 const REFRESH_MIN_MS = 420;
-
-type Stamp = { day: string; month: string; year: string; time: string };
-
-/**
- * Deterministic clock readout for a given zone. `en-GB` + `hour12: false` is
- * pinned so the browser locale cannot change the shape, and `formatToParts`
- * avoids relying on the locale's connector text.
- */
-function stamp(date: Date, timeZone: string): Stamp {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-
-  const fields: Record<string, string> = {};
-  for (const part of parts) {
-    if (part.type !== "literal") fields[part.type] = part.value;
-  }
-
-  return {
-    day: fields.day,
-    month: fields.month.toUpperCase(),
-    year: fields.year,
-    time: `${fields.hour}:${fields.minute}`,
-  };
-}
-
-/** `<DD MMM YYYY, HH:MM> UTC · <HH:MM> IST`, e.g. `06 DEC 2026, 12:15 UTC · 17:45 IST`. */
-function formatTimestamp(iso: string | null): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-
-  const utc = stamp(date, "UTC");
-  const ist = stamp(date, "Asia/Kolkata");
-
-  return `${utc.day} ${utc.month} ${utc.year}, ${utc.time} UTC · ${ist.time} IST`;
-}
-
-function formatIstTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return `${stamp(date, "Asia/Kolkata").time} IST`;
-}
 
 function formatUptime(value: number | null): string {
   return value === null ? "—" : `${value.toFixed(1)}%`;
@@ -202,6 +155,7 @@ export default function StatusDashboard() {
   const [data, setData] = useState<MonitorStatus | null>(null);
   const [settled, setSettled] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [auditRefresh, setAuditRefresh] = useState(0);
   const mountedRef = useRef(true);
   const refreshingRef = useRef(false);
 
@@ -227,6 +181,9 @@ export default function StatusDashboard() {
     setRefreshing(true);
 
     const started = Date.now();
+    // Bump the token first so the drift card starts fetching while the monitor
+    // request is in flight; both then settle under the same busy state.
+    setAuditRefresh((value) => value + 1);
     const result = await refreshMonitorStatus();
     const elapsed = Date.now() - started;
 
@@ -245,69 +202,66 @@ export default function StatusDashboard() {
     refreshingRef.current = false;
   }, []);
 
-  // The server and the first client render both show this branch, so no
-  // Date/locale output can cause a hydration mismatch.
-  if (!settled) {
-    return (
-      <div className="hairline-t py-[1.6em] text-xxs text-muted" role="status">
-        Checking targets…
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="hairline-t hairline-b py-[1.6em]" role="status">
-        <p className="text-ms text-down">Status feed unavailable</p>
-        <p className="mt-[0.6em] max-w-[46ch] text-xxs leading-[1.6] text-muted">
-          The monitor API did not answer, so this page shows nothing rather than
-          a stale or invented state.
-        </p>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={refreshing}
-          aria-busy={refreshing}
-          className="mt-[1.2em] inline-flex items-center gap-[0.55em] border border-line bg-panel px-[0.9em] py-[0.55em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg disabled:opacity-70"
-          data-cursor="REFRESH"
-        >
-          <RefreshIcon
-            className={`h-[1em] w-[1em] ${refreshing ? "animate-spin" : ""}`}
-          />
-          {refreshing ? "Refreshing" : "Refresh"}
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <section aria-labelledby="status-summary">
-      <div className="hairline-t hairline-b flex flex-col gap-[1em] py-[1.4em] tab:flex-row tab:items-end tab:justify-between">
-        <div>
-          <p className="label text-muted">Live systems</p>
-          <h2
-            id="status-summary"
-            className={`display mt-[0.5em] text-l ${overallTone(data.status)}`}
-          >
-            {OVERALL_LABEL[data.status]}
-          </h2>
+    <section
+      aria-labelledby={data ? "status-summary" : undefined}
+      aria-label={data ? undefined : "Live systems"}
+    >
+      {/* The server and the first client render both land in the !settled
+          branch, so no Date/locale output can cause a hydration mismatch. */}
+      {!settled ? (
+        <div className="hairline-t py-[1.6em] text-xxs text-muted" role="status">
+          Checking targets…
         </div>
+      ) : data ? (
+        <div className="hairline-t hairline-b flex flex-col gap-[1em] py-[1.4em] tab:flex-row tab:items-end tab:justify-between">
+          <div>
+            <p className="label text-muted">Live systems</p>
+            <h2
+              id="status-summary"
+              className={`display mt-[0.5em] text-l ${overallTone(data.status)}`}
+            >
+              {OVERALL_LABEL[data.status]}
+            </h2>
+          </div>
 
-        <div className="flex flex-col items-start gap-[0.9em] tab:items-end">
-          <p
-            className="text-xxs leading-[1.6] text-muted tab:text-right"
-            suppressHydrationWarning
-          >
-            {data.targets_up}/{data.targets_total} targets reachable
-            <br />
-            generated {formatTimestamp(data.generated_at)}
+          <div className="flex flex-col items-start gap-[0.9em] tab:items-end">
+            <p
+              className="text-xxs leading-[1.6] text-muted tab:text-right"
+              suppressHydrationWarning
+            >
+              {data.targets_up}/{data.targets_total} targets reachable
+              <br />
+              generated {formatTimestamp(data.generated_at)}
+            </p>
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              aria-busy={refreshing}
+              className="inline-flex items-center gap-[0.55em] border border-line bg-panel px-[0.9em] py-[0.55em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg disabled:opacity-70"
+              data-cursor="REFRESH"
+            >
+              <RefreshIcon
+                className={`h-[1em] w-[1em] ${refreshing ? "animate-spin" : ""}`}
+              />
+              {refreshing ? "Refreshing" : "Refresh"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="hairline-t py-[1.6em]" role="status">
+          <p className="text-ms text-down">Status feed unavailable</p>
+          <p className="mt-[0.6em] max-w-[46ch] text-xxs leading-[1.6] text-muted">
+            The monitor API did not answer, so this page shows nothing rather
+            than a stale or invented state.
           </p>
           <button
             type="button"
             onClick={onRefresh}
             disabled={refreshing}
             aria-busy={refreshing}
-            className="inline-flex items-center gap-[0.55em] border border-line bg-panel px-[0.9em] py-[0.55em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg disabled:opacity-70"
+            className="mt-[1.2em] inline-flex items-center gap-[0.55em] border border-line bg-panel px-[0.9em] py-[0.55em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg disabled:opacity-70"
             data-cursor="REFRESH"
           >
             <RefreshIcon
@@ -316,9 +270,9 @@ export default function StatusDashboard() {
             {refreshing ? "Refreshing" : "Refresh"}
           </button>
         </div>
-      </div>
+      )}
 
-      {data.targets.map((target) => (
+      {data?.targets.map((target) => (
         <article
           key={target.target}
           className="hairline-t py-[1.6em] last:border-b"
@@ -366,6 +320,10 @@ export default function StatusDashboard() {
           </dl>
         </article>
       ))}
+
+      {/* Rendered in every state: it reads a different API, so it stays useful
+          even when the monitor feed is down. Its own first render is static. */}
+      <InfraDriftCard refreshToken={auditRefresh} />
     </section>
   );
 }
