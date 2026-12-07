@@ -243,7 +243,7 @@ owners of the licensed faces.
 
 | Variable | Where | Required | Effect if missing |
 | --- | --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | Vercel build / local | no | falls back to `https://shabanshaikh.me` in `lib/site-meta.ts` |
+| `NEXT_PUBLIC_SITE_URL` | Vercel build / local | no | falls back to `https://shabanshaikh.me` when unset, empty or whitespace-only (`lib/site-meta.ts`) |
 | `NEXT_PUBLIC_COUNTER_API_URL` | Vercel build / local | no | `VisitorCount` renders nothing; no request |
 | `NEXT_PUBLIC_MONITOR_API_URL` | Vercel build / local | no | `/status` dashboard shows "Status feed unavailable"; header `StatusPill` renders nothing |
 | `TF_VAR_cloudflare_api_token` | Terraform shell | yes for apply | Terraform prompts / errors |
@@ -1194,7 +1194,9 @@ verification). Install with `winget install --id HashiCorp.Terraform -e`.
   `ci-${{ github.ref }}` with cancel-in-progress.
 - `web` job (Node 20, npm cache): `npm ci` → `npx tsc --noEmit` →
   `npm run build` with `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_COUNTER_API_URL`
-  from repo **Variables** (empty is fine).
+  from repo **Variables** (empty is fine). A Variable that was never set arrives
+  as an empty string, which `lib/site-meta.ts` treats as unset, so the build
+  falls back to the apex URL instead of failing on `new URL("")`.
 - `terraform` job (Terraform 1.9.8, `terraform_wrapper: false`,
   `working-directory: infra/terraform`): `terraform fmt -check -recursive` →
   `terraform init -backend=false -input=false` → `terraform validate -no-color`.
@@ -1401,8 +1403,9 @@ Checklist:
 
 ## 8. SEO, metadata, icons, admin
 
-- `lib/site-meta.ts`: `SITE_URL` (env override), `SITE_NAME`, `SITE_TITLE`,
-  `SITE_TAGLINE`.
+- `lib/site-meta.ts`: `SITE_URL` (env override; blank or whitespace-only falls
+  back to the apex, trailing slashes are stripped, any other invalid value
+  throws a descriptive build error), `SITE_NAME`, `SITE_TITLE`, `SITE_TAGLINE`.
 - `app/layout.tsx`: metadata (title template, description, keywords, canonical
   `/`, icons, OpenGraph, Twitter), `viewport.themeColor` (fog `#e8e5df`, ink
   `#050505`), theme boot script, and two JSON-LD blocks (`Person`, `WebSite`).
@@ -1492,6 +1495,8 @@ Known failure modes:
 | `terraform validate` fails on a fresh clone | Run `terraform init -backend=false` first |
 | `terraform apply` complains about the bundle | Build `infra/worker` first (`try(file(...))` → `""` → precondition) |
 | `terraform apply` uploads stale code | Terraform doesn't build; rerun `npm run build` then apply |
+| Build fails: `TypeError: Invalid URL` (`input: ''`) | `NEXT_PUBLIC_SITE_URL` arrived empty (CI passes an unset Variable as `""`); `lib/site-meta.ts` treats blank as unset |
+| Build fails: `NEXT_PUBLIC_SITE_URL must be an absolute URL` | The Variable holds a relative/invalid value; set an absolute `https://…` URL or clear it |
 | CI Terraform fails on checksums | Lock file is platform-specific; regenerate with `terraform providers lock -platform=...` |
 | CI Terraform asks for an HCP Terraform token | `-backend=false` was dropped; it must stay so the `cloud` block is skipped |
 | `terraform init` fails: workspace not found | Create `portfolio-cloudflare` in `shaban-portfolio` first; `workspaces.name` does not create it |
