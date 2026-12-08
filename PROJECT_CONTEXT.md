@@ -456,7 +456,7 @@ export const nav = site.nav;
 ```json
 {
   "name": "Shaban Shaikh",
-  "headline": ["Cloud", "Infrastructure Engineer"],
+  "headline": ["Cloud, DevOps &", "Infrastructure Engineer"],
   "statement": "Cloud infrastructure, automation and systems built to stay online.",
   "intro": "I'm {smiley} a cloud and infrastructure engineer focused on building reliable, automated and observable platforms.",
   "introSecondary": "From pipelines to production {plane} clean systems, fast feedback and boring reliability.",
