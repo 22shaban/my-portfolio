@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import SmoothScroll from "@/components/providers/SmoothScroll";
@@ -9,6 +10,10 @@ import { SITE_URL, SITE_NAME, SITE_TITLE, SITE_TAGLINE } from "@/lib/site-meta";
 const TITLE = SITE_TITLE;
 const DESCRIPTION =
   "Shaban Shaikh — Cloud, DevOps & Infrastructure Engineer in Mumbai building reliable, automated platforms with AWS, Kubernetes, Terraform and CI/CD.";
+
+// Blank, missing and whitespace-only values all disable GA, so CI and local
+// builds stay network-silent. Vercel sets the real measurement ID.
+const gaId = process.env.NEXT_PUBLIC_GA_ID?.trim();
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -156,6 +161,17 @@ export default function RootLayout({
           href="/llms.txt"
           title="LLMs.txt"
         />
+        {gaId ? (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
+              strategy="afterInteractive"
+            />
+            <Script id="ga4-init" strategy="afterInteractive">
+              {`window.dataLayer = window.dataLayer || [];function gtag(){dataLayer.push(arguments);}gtag('js', new Date());gtag('config', ${JSON.stringify(gaId)});`}
+            </Script>
+          </>
+        ) : null}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <script
           type="application/ld+json"

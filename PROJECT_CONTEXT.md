@@ -246,6 +246,7 @@ owners of the licensed faces.
 | `NEXT_PUBLIC_SITE_URL` | Vercel build / local | no | falls back to `https://shabanshaikh.me` when unset, empty or whitespace-only (`lib/site-meta.ts`) |
 | `NEXT_PUBLIC_COUNTER_API_URL` | Vercel build / local | no | `VisitorCount` renders nothing; no request |
 | `NEXT_PUBLIC_MONITOR_API_URL` | Vercel build / local | no | `/status` dashboard shows "Status feed unavailable"; header `StatusPill` renders nothing |
+| `NEXT_PUBLIC_GA_ID` | Vercel build / local | no | GA4 `gtag.js` and the inline init are not rendered; no analytics request |
 | `TF_VAR_cloudflare_api_token` | Terraform shell | yes for apply | Terraform prompts / errors |
 | `TF_VAR_github_token` | Terraform shell | yes for apply | Terraform errors (no default); bind a read-only token to the monitor Worker |
 | `TF_VAR_discord_webhook_url` | Terraform shell | no | reserved; not bound by Terraform right now, so no alerting |
@@ -1523,6 +1524,10 @@ Checklist:
   `WebSite`), a `<link rel="alternate" type="text/plain" href="/llms.txt"
   title="LLMs.txt">` discovery tag, and the skip link as the first focusable
   element in `<body>` (`#main`).
+- Analytics: when `NEXT_PUBLIC_GA_ID` is non-empty, `app/layout.tsx` renders
+  Google Analytics 4 through `next/script` with `strategy="afterInteractive"`
+  — the `gtag.js` loader plus an inline `gtag('config', …)` init. An unset,
+  empty or whitespace-only ID renders nothing at all (CI/local builds).
 - `app/sitemap.ts`: two URLs — `SITE_URL` (`monthly`, priority 1) and
   `${SITE_URL}/status` (`hourly`, priority 0.6).
 - `app/robots.ts`: allow `/`, disallow `/admin`, sitemap + host from `SITE_URL`.
