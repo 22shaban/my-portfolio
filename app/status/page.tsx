@@ -40,7 +40,7 @@ export default function StatusPage() {
     <>
       <Header />
       <main
-        id="status"
+        id="main"
         className="min-h-svh px-[var(--grid-margin)] pb-[12svh] pt-[max(22svh,128px)]"
       >
         <Link

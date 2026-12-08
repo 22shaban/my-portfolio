@@ -138,7 +138,7 @@ export default function WorkDialog({ project, index, onClose }: Props) {
                       <a
                         href={project.liveUrl}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-[0.5em] border border-line bg-panel px-[1em] py-[0.7em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg"
                         data-cursor="VISIT"
                       >
@@ -150,7 +150,7 @@ export default function WorkDialog({ project, index, onClose }: Props) {
                       <a
                         href={project.repoUrl}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-[0.5em] border border-line bg-panel px-[1em] py-[0.7em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg"
                         data-cursor="VISIT"
                       >

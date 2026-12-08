@@ -198,7 +198,7 @@ export default function Footer() {
               key={s.label}
               href={s.href}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="arrow-link mr-[0.6em]"
             >
               {s.label}

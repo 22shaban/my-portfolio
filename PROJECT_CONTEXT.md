@@ -377,7 +377,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │   └── uploads/                    CMS media target — does not exist until first upload
 ├── scripts/
 │   └── build-content.mjs           reads projects/*.json, sorts by order, writes generated file
-├── next.config.ts                  strict mode, no powered-by, /admin rewrites, robots headers
+├── next.config.ts                  strict mode, no powered-by, /admin rewrites, robots + security headers
 ├── package.json                    deps + scripts (see §2.2)
 ├── package-lock.json               npm lockfile
 ├── postcss.config.mjs              @tailwindcss/postcss only
@@ -632,7 +632,7 @@ and the fog never remounts on client navigation.
 ```
 <Preloader />        fixed z-[100000] loader, unmounts when done
 <Header />           fixed z-[100] progress + theme + socials + status + contact
-<main>
+<main id="main">
   <Hero /> <About /> <Interlude /> <Studio /> <WorkList />
 </main>
 <Footer />
@@ -837,8 +837,17 @@ Conventions:
 ### 5.11 Accessibility conventions
 
 - Visible headings have `sr-only` equivalents where the visual layout splits text
-  (`Hero` h1, `WorkList` dialog title).
-- Icon-only buttons have `aria-label`; decorative SVG/icons use `aria-hidden`.
+  (`WorkList` dialog title). The hero `h1` is the one exception: its lines are the
+  only copy (no `sr-only`/`aria-label` duplicate), so the headline appears once in
+  the DOM and once in the accessible name.
+- A `Skip to main content` link is the first focusable element in `<body>`
+  (`sr-only focus:not-sr-only`, fixed at the grid margin when focused); it targets
+  `#main`, which both `/` and `/status` set on their `<main>`.
+- Icon-only buttons have `aria-label` or an `sr-only` label; decorative
+  SVG/icons use `aria-hidden`. The hero `#about` scroll link carries
+  `<span class="sr-only">Scroll to About</span>` so it has real anchor text.
+- External `target="_blank"` links use `rel="noopener noreferrer"` (Header,
+  Footer, WorkDialog, InfraDriftCard).
 - Project rows expose a real button overlay, so no `onClick` on a `div`.
 - Dialog: `role="dialog"`, `aria-modal`, `aria-labelledby`, Escape, focus restore.
 - Ticker uses `aria-live="polite"` and `aria-hidden` on inactive items.
@@ -1055,6 +1064,7 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
   A `next/link` `← BACK TO PORTFOLIO` sits above the `SYSTEMS` eyebrow
   (`text-xxs text-muted hover:text-fg`, body fonts are already mono/uppercase).
   Main top padding is `max(22svh, 128px)` so it never crowds the fixed header.
+  Its `<main>` uses `id="main"`, the same skip-link target as the homepage.
 - `components/status/api.ts` reads `NEXT_PUBLIC_MONITOR_API_URL` once at module
   scope, strips trailing slashes, fetches `${base}/status` with
   `cache: "no-store"`, validates the overall `status` field, and returns `null`
@@ -1507,22 +1517,31 @@ Checklist:
 - `lib/site-meta.ts`: `SITE_URL` (env override; blank or whitespace-only falls
   back to the apex, trailing slashes are stripped, any other invalid value
   throws a descriptive build error), `SITE_NAME`, `SITE_TITLE`, `SITE_TAGLINE`.
-- `app/layout.tsx`: metadata (title template, description, keywords, canonical
-  `/`, icons, OpenGraph, Twitter), `viewport.themeColor` (fog `#e8e5df`, ink
-  `#050505`), theme boot script, and two JSON-LD blocks (`Person`, `WebSite`).
+- `app/layout.tsx`: metadata (title template, 147-char description, keywords,
+  canonical `/`, icons, OpenGraph, Twitter), `viewport.themeColor` (fog
+  `#e8e5df`, ink `#050505`), theme boot script, two JSON-LD blocks (`Person`,
+  `WebSite`), a `<link rel="alternate" type="text/plain" href="/llms.txt"
+  title="LLMs.txt">` discovery tag, and the skip link as the first focusable
+  element in `<body>` (`#main`).
 - `app/sitemap.ts`: two URLs — `SITE_URL` (`monthly`, priority 1) and
   `${SITE_URL}/status` (`hourly`, priority 0.6).
 - `app/robots.ts`: allow `/`, disallow `/admin`, sitemap + host from `SITE_URL`.
 - `public/llms.txt`: GEO summary for AI crawlers and assistants (llms.txt
   convention: `# name`, one-line blockquote, H2 link sections). Names the role,
   Mumbai location, core stack, `/status`, the three live systems, GitHub and
-  LinkedIn. Served verbatim at `/llms.txt`; update it whenever the stack, live
-  systems or profile links change.
+  LinkedIn. Served verbatim at `/llms.txt`, advertised in the layout head as
+  `<link rel="alternate" type="text/plain" title="LLMs.txt">`; update it whenever
+  the stack, live systems or profile links change.
 - `next.config.ts`:
   - `reactStrictMode: true`, `poweredByHeader: false`.
   - Rewrites `/admin` and `/admin/` → `/admin/index.html`.
   - `X-Robots-Tag: index, follow` site-wide (overrides Vercel's `.vercel.app`
     noindex) and `noindex, nofollow` for `/admin` and `/admin/:path*`.
+  - Security headers on every route: `X-Frame-Options: DENY`,
+    `X-Content-Type-Options: nosniff`,
+    `Referrer-Policy: strict-origin-when-cross-origin`,
+    `Permissions-Policy: camera=(), microphone=(), geolocation=()`,
+    `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
 - Icons: `app/icon.svg` is master art; `app/favicon.ico`, `app/apple-icon.png`,
   and `public/icons/v2/*` (48/96/144/192/512). Regenerate at 1024px and downscale
   (Lanczos); rendering text at small sizes causes colour fringing that Google

@@ -101,7 +101,7 @@ export default function Header() {
                 key={s.label}
                 href={s.href}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="arrow-link items-start"
                 data-cursor="VISIT"
               >

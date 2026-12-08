@@ -12,7 +12,7 @@ export default function Page() {
     <>
       <Preloader />
       <Header />
-      <main>
+      <main id="main">
         <Hero />
         <About />
         <Interlude />

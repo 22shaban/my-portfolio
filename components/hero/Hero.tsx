@@ -117,39 +117,38 @@ export default function Hero() {
       className="relative flex min-h-svh flex-col justify-between p-[var(--grid-margin)] pt-[calc(var(--grid-margin)+2.8rem)]"
     >
       <div className="relative flex flex-1 flex-col items-center justify-center">
-        <h1
-          className="display text-hero w-full text-center"
-          aria-label={`${site.name}, ${site.headline.join(" ")}`}
-        >
-          <span className="sr-only">{`${site.name}, ${site.headline.join(" ")}`}</span>
+        <h1 className="display text-hero w-full text-center">
           {heroLines.map((line, li) => {
             const words = line.split(/\s+/).filter(Boolean);
             const isLast = li === heroLines.length - 1;
 
             return (
-              <span
-                className={`hero-line${li === 0 ? " hero-line--name" : ""}`}
-                aria-hidden="true"
-                key={`${line}-${li}`}
-              >
-                <span className="hero-line-inner">
-                  {words.map((word, wi) => (
-                    <Fragment key={`${word}-${wi}`}>
-                      {wi > 0 && " "}
-                      <span className="hero-word">
-                        {isLast && wi === 0 ? (
-                          <>
-                            <span className="accent-glyph">{word.slice(0, 1)}</span>
-                            {word.slice(1)}
-                          </>
-                        ) : (
-                          word
-                        )}
-                      </span>
-                    </Fragment>
-                  ))}
+              <Fragment key={`${line}-${li}`}>
+                {li > 0 ? " " : null}
+                <span
+                  className={`hero-line${li === 0 ? " hero-line--name" : ""}`}
+                >
+                  <span className="hero-line-inner">
+                    {words.map((word, wi) => (
+                      <Fragment key={`${word}-${wi}`}>
+                        {wi > 0 && " "}
+                        <span className="hero-word">
+                          {isLast && wi === 0 ? (
+                            <>
+                              <span className="accent-glyph">
+                                {word.slice(0, 1)}
+                              </span>
+                              {word.slice(1)}
+                            </>
+                          ) : (
+                            word
+                          )}
+                        </span>
+                      </Fragment>
+                    ))}
+                  </span>
                 </span>
-              </span>
+              </Fragment>
             );
           })}
         </h1>
@@ -176,10 +175,10 @@ export default function Hero() {
         <div className="flex items-start gap-[1em]">
           <a
             href="#about"
-            aria-label="Scroll to about"
             className="hero-mark box-1 flex h-[2.6em] w-[2.6em] shrink-0 items-center justify-center transition-colors duration-300 hover:bg-fg hover:text-base"
             data-cursor="SCROLL"
           >
+            <span className="sr-only">Scroll to About</span>
             <ArrowDown className="h-[1em] w-[1em]" />
           </a>
           <p className="max-w-[24ch] text-xxs leading-[1.4]">{site.statement}</p>

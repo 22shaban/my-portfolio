@@ -209,7 +209,7 @@ export default function InfraDriftCard({
                   <a
                     href={report.issueUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="arrow-link transition-colors duration-300 hover:text-fg"
                     data-cursor="OPEN"
                   >
@@ -241,7 +241,7 @@ export default function InfraDriftCard({
             <a
               href={report.runUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-[0.5em] border border-line bg-panel px-[1em] py-[0.7em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg"
               data-cursor="OPEN"
             >

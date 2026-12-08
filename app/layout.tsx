@@ -8,7 +8,7 @@ import { SITE_URL, SITE_NAME, SITE_TITLE, SITE_TAGLINE } from "@/lib/site-meta";
 
 const TITLE = SITE_TITLE;
 const DESCRIPTION =
-  "Shaban Shaikh is a cloud and infrastructure engineer in Mumbai, building reliable, automated and observable platforms with AWS, Kubernetes, Terraform and CI/CD.";
+  "Shaban Shaikh — Cloud, DevOps & Infrastructure Engineer in Mumbai building reliable, automated platforms with AWS, Kubernetes, Terraform and CI/CD.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -150,6 +150,12 @@ export default function RootLayout({
           type="font/woff2"
           crossOrigin="anonymous"
         />
+        <link
+          rel="alternate"
+          type="text/plain"
+          href="/llms.txt"
+          title="LLMs.txt"
+        />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <script
           type="application/ld+json"
@@ -161,6 +167,12 @@ export default function RootLayout({
         />
       </head>
       <body className="grain">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-[var(--grid-margin)] focus:top-[var(--grid-margin)] focus:z-[100001] focus:border focus:border-fg focus:bg-base focus:px-[1.2em] focus:py-[0.9em] focus:text-xxs"
+        >
+          Skip to main content
+        </a>
         <ThemeProvider>
           <SmoothScroll />
           <CustomCursor />
