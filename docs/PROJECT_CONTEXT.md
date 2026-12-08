@@ -38,7 +38,7 @@
 
 | Thing | Value |
 | --- | --- |
-| Person | Shaban Shaikh — Cloud & Infrastructure Engineer |
+| Person | Shaban Shaikh — Cloud, DevOps & Infrastructure Engineer |
 | Primary domain | **https://shabanshaikh.me** (apex is canonical; `www` 308-redirects at the Vercel domain level) |
 | Frontend host | **Vercel**, Next.js preset, auto-deploy on every push to `main` |
 | GitHub repo | **https://github.com/22shaban/my-portfolio** (branch `main`) |
@@ -375,6 +375,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   └── config.yml              collections/fields for site.json + projects/*.json
 │   ├── fonts/                      5 woff2 files (OFL stand-ins + Dirtyline studio face)
 │   ├── icons/v2/                   favicons 48/96/144/192/512
+│   ├── llms.txt                    GEO summary for AI crawlers (identity, stack, links)
 │   ├── og.png                      1200×630 social preview
 │   └── uploads/                    CMS media target — does not exist until first upload
 ├── scripts/
@@ -655,8 +656,9 @@ Metadata routes: `/robots.txt`, `/sitemap.xml`, `/icon.svg`, `/apple-icon.png`,
   components. Keep that guard; importing it into a server component can break
   the build (GSAP touches `document`).
 - `three` is imported dynamically inside `WebGLStage` (`await import("./FogScene")`)
-  after `requestIdleCallback` (or a 900ms timeout). `FogScene` statically imports
-  `three`; do not import it at module scope from a server file.
+  only after the intro (`app:ready` + 2.4s on `/`, `load` + idle on `/status`), in
+  a `requestIdleCallback` slot (900ms timeout fallback). `FogScene` statically
+  imports `three`; do not import it at module scope from a server file.
 - `getLenis()`/`scrollToTop()`/`scrollToHash()` are exported from the
   `SmoothScroll` client module and consumed by Footer, WorkDialog and Header.
   Importing them from a server component would pull the client module across the
@@ -751,9 +753,17 @@ Conventions:
 ### 5.7 Three.js / WebGL
 
 - `WebGLStage`: mounted once in `app/layout.tsx` so every route shares the same
-  canvas; fixed, `pointer-events-none`, `-z-10`, canvas fills viewport;
-  boots after idle; on failure adds `.no-webgl` to `<html>` (CSS gradient
-  remains); disposes scene on unmount.
+  canvas; fixed, `pointer-events-none`, `-z-10`, canvas fills viewport.
+  Boot timing is deliberately gated:
+  - `/` (preloader present): waits for `app:ready`, then 2.4s for the hero
+    reveal to settle, then `requestIdleCallback` (`timeout: 2000`). The 2.4s
+    keeps the ~350ms `three` compile off the intro; an 8s timer boots the fog
+    anyway if the loader never dispatches.
+  - `/status` (no preloader) or an already-ready homepage: boots after `load` +
+    an idle slot.
+  - The canvas is transparent and the body gradient is always painted, so the
+    shader fades in (`uIntro`, ~1.4s) with no flash.
+  - On failure adds `.no-webgl` to `<html>`; disposes the scene on unmount.
 - `FogScene`: orthographic full-screen plane, raw GLSL fbm noise; uniforms
   `uRes`, `uTime`, `uPointer`, `uPointerStrength`, `uScroll`, `uTheme`, `uIntro`.
   DPR clamped to 1 on mobile, 1.35 desktop; `OCTAVES` 3 mobile / 4 desktop.
@@ -1505,6 +1515,11 @@ Checklist:
 - `app/sitemap.ts`: two URLs — `SITE_URL` (`monthly`, priority 1) and
   `${SITE_URL}/status` (`hourly`, priority 0.6).
 - `app/robots.ts`: allow `/`, disallow `/admin`, sitemap + host from `SITE_URL`.
+- `public/llms.txt`: GEO summary for AI crawlers and assistants (llms.txt
+  convention: `# name`, one-line blockquote, H2 link sections). Names the role,
+  Mumbai location, core stack, `/status`, the three live systems, GitHub and
+  LinkedIn. Served verbatim at `/llms.txt`; update it whenever the stack, live
+  systems or profile links change.
 - `next.config.ts`:
   - `reactStrictMode: true`, `poweredByHeader: false`.
   - Rewrites `/admin` and `/admin/` → `/admin/index.html`.
@@ -1578,7 +1593,7 @@ Known failure modes:
 | Hero animation plays behind loader | You didn't gate on `app:ready` / `dataset.ready` |
 | Layout shifts / flash on load | Initial GSAP state must be set in `useLayoutEffect` |
 | `document is not defined` at build | `lib/gsap.ts` (or GSAP) imported by a server component |
-| Three.js bloats first paint | Keep the dynamic import + idle boot in `WebGLStage` |
+| Three.js bloats first paint / janks the intro | Keep the dynamic import and the post-intro idle boot in `WebGLStage`; never import `three` at module scope |
 | Counter shows nothing | Env missing, Worker down, origin not allow-listed, or count not numeric |
 | Counter increments twice locally | Strict Mode; the shared `pending` promise prevents this — don't remove it |
 | `/status` says "Status feed unavailable" | `NEXT_PUBLIC_MONITOR_API_URL` missing at build, monitor down, or origin not allow-listed |
@@ -1630,6 +1645,7 @@ Known failure modes:
 | Fog shader | `FogScene.ts`; boot in `WebGLStage.tsx` (mounted in `app/layout.tsx`) |
 | Metadata/JSON-LD | `app/layout.tsx`, `lib/site-meta.ts` |
 | Robots/sitemap | `app/robots.ts`, `app/sitemap.ts` |
+| AI/GEO summary | `public/llms.txt` |
 | Rewrites/headers | `next.config.ts` |
 | CMS fields | `public/admin/config.yml` (+ JSON + types) |
 | Counter API | `infra/worker/src/index.ts` |

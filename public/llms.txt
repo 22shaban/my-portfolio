@@ -1,0 +1,33 @@
+# Shaban Shaikh
+
+> Shaban Shaikh is a Cloud, DevOps & Infrastructure Engineer in Mumbai, India, building reliable, automated and observable platforms with Terraform, Cloudflare's edge, GitHub Actions, AWS and Kubernetes.
+
+## About
+
+- Role: Cloud, DevOps & Infrastructure Engineer
+- Location: Mumbai, India
+- Website: https://shabanshaikh.me
+- Focus: cloud infrastructure, DevOps automation, platform reliability, observability and infrastructure as code
+
+## Core stack
+
+- Terraform
+- Cloudflare Workers, Workers KV and D1
+- GitHub Actions
+- AWS
+- Kubernetes
+- Next.js
+- TypeScript
+
+## Links
+
+- [Portfolio](https://shabanshaikh.me): Selected work, live systems and contact details.
+- [Status](https://shabanshaikh.me/status): Live 24-hour availability and latency for the site and its edge services, checked every five minutes.
+- [GitHub](https://github.com/22shaban): Source code for the portfolio, Workers and Terraform infrastructure.
+- [LinkedIn](https://linkedin.com/in/isthatshaban): Professional profile and experience.
+
+## Live systems
+
+- [Edge Synthetic Monitor](https://shabanshaikh.me/status): Five-minute synthetic HTTP probes from Cloudflare Workers cron triggers across three live endpoints, with latency and uptime history stored in D1.
+- [Terraform Drift Bot](https://github.com/22shaban/my-portfolio/actions/workflows/terraform-drift.yml): Daily GitHub Actions drift detection against HCP Terraform state that opens or closes a labeled issue when the plan is not clean.
+- [Edge Visitor Counter](https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count): Zero-cost Workers and KV telemetry API, provisioned end to end with Terraform and guarded by strict origin CORS.

@@ -184,6 +184,7 @@ export default function Preloader() {
   return (
     <div
       ref={rootRef}
+      data-preloader=""
       className="fixed inset-0 z-[100000] flex flex-col items-center justify-center bg-black px-[var(--grid-margin)] pb-[13.77svh] text-white"
       role="status"
       aria-label="Loading"

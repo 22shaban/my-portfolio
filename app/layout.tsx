@@ -84,7 +84,7 @@ const personSchema = {
   "@context": "https://schema.org",
   "@type": "Person",
   name: SITE_NAME,
-  jobTitle: "Cloud & Infrastructure Engineer",
+  jobTitle: "Cloud, DevOps & Infrastructure Engineer",
   url: SITE_URL,
   description: SITE_TAGLINE,
   address: {
@@ -110,7 +110,10 @@ const websiteSchema = {
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: SITE_NAME,
-  alternateName: ["shabanshaikh.me", "Shaban Shaikh — Cloud & Infrastructure Engineer"],
+  alternateName: [
+    "shabanshaikh.me",
+    "Shaban Shaikh — Cloud, DevOps & Infrastructure Engineer",
+  ],
   url: SITE_URL,
   inLanguage: "en",
   publisher: {

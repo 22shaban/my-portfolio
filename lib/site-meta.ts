@@ -33,7 +33,8 @@ export const SITE_URL = resolveSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
 
 export const SITE_NAME = "Shaban Shaikh";
 
-export const SITE_TITLE = "Shaban Shaikh — Cloud & Infrastructure Engineer";
+export const SITE_TITLE =
+  "Shaban Shaikh — Cloud, DevOps & Infrastructure Engineer";
 
 export const SITE_TAGLINE =
   "Cloud infrastructure, automation and systems built to stay online.";
