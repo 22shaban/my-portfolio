@@ -1,8 +1,23 @@
 # Shaban Shaikh — Portfolio
 
-Personal portfolio for a cloud & infrastructure engineer, built on the editorial
-template: oversized serif type, a fog/ink theme pair, a binary preloader, a fluid
-WebGL backdrop and a work index with shader-driven hover reveals.
+**[Live portfolio](https://shabanshaikh.me)** · **[Live SRE status dashboard](https://shabanshaikh.me/status)**
+
+Personal portfolio for a cloud, DevOps & infrastructure engineer, built on the
+editorial template: oversized serif type, a fog/ink theme pair, a binary
+preloader, a fluid WebGL backdrop and a work index with shader-driven hover
+reveals.
+
+Three live systems run on free tiers at **₹0/month**:
+
+- **[Edge Synthetic Monitor](https://shabanshaikh.me/status)** — Cloudflare
+  Workers cron probes three endpoints every five minutes; D1 stores 24-hour
+  uptime and latency for the `/status` dashboard.
+- **[Terraform Drift Bot](https://github.com/22shaban/my-portfolio/actions/workflows/terraform-drift.yml)**
+  — daily `terraform plan -detailed-exitcode` against HCP Terraform state; opens
+  or closes a labeled issue when the edge drifts.
+- **[Edge Visitor Counter](https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count)**
+  — Workers + KV telemetry API provisioned by Terraform, with strict origin CORS
+  and session-level deduplication.
 
 Content is editable from a browser at `/admin` (Sveltia CMS). The first three work
 entries are live Cloud/DevOps systems; the remaining three cards in
