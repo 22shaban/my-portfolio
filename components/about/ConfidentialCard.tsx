@@ -33,7 +33,9 @@ export default function ConfidentialCard({ className }: { className?: string }) 
       </span>
       <span className="min-w-0 text-left text-xxs leading-[1.35]" aria-live="polite">
         <span className="block">{current.top}</span>
-        <span className="block text-muted">{current.bottom}</span>
+        {current.bottom ? (
+          <span className="block text-muted">{current.bottom}</span>
+        ) : null}
       </span>
       <span className="ml-auto shrink-0 text-xxs text-muted">
         {state === states.length - 1

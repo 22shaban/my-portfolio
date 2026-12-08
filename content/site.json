@@ -54,16 +54,16 @@
   ],
   "confidential": [
     {
-      "top": "Confidential / 2026",
-      "bottom": "Do_not_open"
+      "top": "Never push directly to main.",
+      "bottom": ""
     },
     {
-      "top": "Didn't you read the label?",
-      "bottom": "One time, I'll let it slide."
+      "top": "You ran terraform apply without plan, didn't you?",
+      "bottom": ""
     },
     {
-      "top": "Ok, you asked.",
-      "bottom": "Secret: I still use console.log()"
+      "top": "Don't worry — the 04:30 UTC drift bot is watching.",
+      "bottom": ""
     }
   ]
 }

@@ -19,9 +19,8 @@ Three live systems run on free tiers at **₹0/month**:
   — Workers + KV telemetry API provisioned by Terraform, with strict origin CORS
   and session-level deduplication.
 
-Content is editable from a browser at `/admin` (Sveltia CMS). The first three work
-entries are live Cloud/DevOps systems; the remaining three cards in
-`content/projects/` are placeholders.
+Content is editable from a browser at `/admin` (Sveltia CMS). All three work
+entries are live Cloud/DevOps systems.
 
 **Placeholder assets.** Fonts are OFL stand-ins; project plates are drawn
 procedurally in `lib/workTextures.ts`. No proprietary fonts, images, videos or

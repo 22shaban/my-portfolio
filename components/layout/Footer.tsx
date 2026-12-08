@@ -69,17 +69,29 @@ export default function Footer() {
       className="relative flex min-h-svh flex-col justify-between px-[var(--grid-margin)] pb-[var(--grid-margin)] pt-[16svh]"
     >
       <div className="relative flex flex-1 flex-col items-center justify-center">
-        <span className="absolute left-[1%] top-[4%] hidden text-xxs text-muted tab:block">
+        <span
+          aria-hidden="true"
+          className="absolute left-[1%] top-[4%] hidden text-xxs text-muted tab:block"
+        >
           0110 1001 010
         </span>
-        <span className="absolute right-[1%] top-[10%] hidden text-xxs text-muted tab:block">
+        <span
+          aria-hidden="true"
+          className="absolute right-[1%] top-[10%] hidden text-xxs text-muted tab:block"
+        >
           &lt;OVER/&gt;
         </span>
-        <span className="absolute bottom-[2%] left-[8%] hidden text-xxs text-muted tab:block">
+        <span
+          aria-hidden="true"
+          className="absolute bottom-[2%] left-[8%] hidden text-xxs text-muted tab:block"
+        >
           1 0
         </span>
-        <span className="absolute bottom-[8%] right-[6%] hidden text-xxs text-muted tab:block">
-          web development
+        <span
+          aria-hidden="true"
+          className="absolute bottom-[8%] right-[6%] hidden text-xxs text-muted tab:block"
+        >
+          0110 1001 0101 0
         </span>
 
         <Reveal className="text-center" y={44}>
@@ -204,9 +216,8 @@ export default function Footer() {
 
         <div className="leading-[1.6]">
           <span className="block text-muted">Colophon</span>
-          Built with Next.js,
-          <br />
-          GSAP &amp; Three.js
+          Built with Next.js, GSAP &amp; Three.js · Edge on Cloudflare · IaC via
+          Terraform
           <br />© 2026
         </div>
       </div>

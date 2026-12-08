@@ -2,15 +2,9 @@
 import p0 from "./projects/edge-synthetic-monitor.json";
 import p1 from "./projects/terraform-drift-bot.json";
 import p2 from "./projects/edge-visitor-counter.json";
-import p3 from "./projects/signal.json";
-import p4 from "./projects/orbital.json";
-import p5 from "./projects/field-notes.json";
 
 export const projectEntries = [
   p0,
   p1,
   p2,
-  p3,
-  p4,
-  p5,
 ];

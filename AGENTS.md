@@ -27,7 +27,7 @@ Live portfolio for Shaban Shaikh at **https://shabanshaikh.me** — Next.js 15 A
 - Tailwind breakpoints are custom variants: `tab` (≥768px **and** aspect ≥3/5) and `desktop` (≥1200px and aspect ≥3/5). Use `tab:`/`desktop:`, not `md:`/`lg:`.
 - Type scale is `svw`-based tokens (`text-hero`, `text-xl`, …) in `@theme`; don't hardcode px.
 - Fonts try `local("PP Editorial Old")` / `local("PP Playground")` first, then ship OFL stand-ins. Never commit proprietary font files.
-- The 6 projects are intentional placeholders. Don't rewrite copy or delete them unless asked.
+- The 3 work entries are the live Cloud/DevOps systems. Don't rewrite their copy unless asked.
 
 ## SEO, icons, deploy
 

@@ -39,6 +39,19 @@ export default function About() {
           {site.introNote}
         </span>
       </Reveal>
+
+      <Reveal
+        className="mt-[3.6em] w-full tab:mt-[5.2em]"
+        delay={0.15}
+        y={20}
+        toggleActions="play none none reset"
+      >
+        <p className="text-balance text-center text-xxs leading-[1.9] text-muted">
+          <span className="text-fg">Technologies:</span> Terraform&nbsp;·
+          Cloudflare Workers/D1/KV&nbsp;· AWS&nbsp;· Kubernetes&nbsp;· Docker&nbsp;·
+          GitHub Actions&nbsp;· Linux
+        </p>
+      </Reveal>
     </section>
   );
 }

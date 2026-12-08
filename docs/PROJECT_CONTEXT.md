@@ -282,7 +282,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │   └── favicon.ico                 classic favicon
 ├── components/
 │   ├── about/
-│   │   ├── About.tsx               "About" copy block; {smiley}/{plane} inline tokens; Reveal
+│   │   ├── About.tsx               "About" copy block; {smiley}/{plane} inline tokens; static Technologies strip; Reveal
 │   │   ├── Interlude.tsx           4-column numbered interlude lines from site.interlude
 │   │   ├── Studio.tsx              studio paragraph; auto-wraps studio name in .studio-mark
 │   │   └── ConfidentialCard.tsx    clickable folder card cycling site.confidential states
@@ -322,13 +322,10 @@ D:\For Portfolio\Portfolio Sample 1\
 │       └── WorkDialog.tsx          bottom-sheet project dialog (Escape, focus, Lenis stop, optional live/repo links)
 ├── content/
 │   ├── site.json                   EVERY editable global string (hero → footer)
-│   ├── projects/                   6 project JSON files (one per project)
+│   ├── projects/                   3 project JSON files (one per project)
 │   │   ├── edge-synthetic-monitor.json  order 1, hue 210 — real system
 │   │   ├── terraform-drift-bot.json     order 2, hue 262 — real system
-│   │   ├── edge-visitor-counter.json    order 3, hue 96 — real system
-│   │   ├── signal.json                  order 4, hue 340 — placeholder
-│   │   ├── orbital.json                 order 5, hue 262 — placeholder
-│   │   └── field-notes.json             order 6, hue 46 — placeholder
+│   │   └── edge-visitor-counter.json    order 3, hue 96 — real system
 │   └── projects.generated.ts       AUTO-GENERATED imports/sort — never edit by hand
 ├── docs/
 │   ├── PROJECT_CONTEXT.md          local duplicate of the tracked reference
@@ -491,9 +488,9 @@ export const nav = site.nav;
     { "label": "Contact", "href": "#contact" }
   ],
   "confidential": [
-    { "top": "Confidential / 2026", "bottom": "Do_not_open" },
-    { "top": "Didn't you read the label?", "bottom": "One time, I'll let it slide." },
-    { "top": "Ok, you asked.", "bottom": "Secret: I still use console.log()" }
+    { "top": "Never push directly to main.", "bottom": "" },
+    { "top": "You ran terraform apply without plan, didn't you?", "bottom": "" },
+    { "top": "Don't worry — the 04:30 UTC drift bot is watching.", "bottom": "" }
   ]
 }
 ```
@@ -532,9 +529,9 @@ Rules enforced by `scripts/build-content.mjs`:
 - `hue` (0–360) colours the procedural canvas plate. **There are no project
   image assets.** `slug` is the React key and only needs to be stable/unique.
 - `liveUrl` / `repoUrl` are **optional**. When present they render hairline
-  `LIVE SITE ↗` / `SOURCE CODE ↗` links at the bottom of `WorkDialog`. The three
-  real systems (orders 1–3) set both; the three placeholder cards (orders 4–6)
-  omit them, so their dialog keeps the original single CTA.
+  `LIVE SITE ↗` / `SOURCE CODE ↗` links at the bottom of `WorkDialog`. All three
+  live systems set both; the placeholder cards that used to round out the index
+  were removed, so every row now has the full pair.
 - There is still **no `image` field**. See §7.6 for images and links.
 
 ### 4.3 How to change X
@@ -578,7 +575,8 @@ line. Never add blank lines or `<br>` between `CLOUD` and `INFRASTRUCTURE`.
 | Side note | `site.json` → `introNote` | Small muted caption |
 | Numbered interlude | `site.json` → `interlude[]` | Rendered in a 2/4-col grid; index is auto `01…`; **the 4th line is muted** by index, not content |
 | Studio paragraph | `site.json` → `studioCopy` | Every occurrence of `site.studio` is auto-wrapped in `.studio-mark` (Dirtyline). Don't add markup. |
-| Folder card messages | `site.json` → `confidential[]` | Click cycles; last state shows `(¬‿¬)` instead of a counter; `ConfidentialCard.tsx` has a fallback array if empty |
+| Folder card messages | `site.json` → `confidential[]` | Click cycles; last state shows `(¬‿¬)` instead of a counter; an empty `bottom` renders the title only; `ConfidentialCard.tsx` has a fallback array if empty |
+| Technologies strip | `components/about/About.tsx` | Static, non-CMS line under the copy: Terraform · Cloudflare Workers/D1/KV · AWS · Kubernetes · Docker · GitHub Actions · Linux |
 
 `Inline` in `components/about/About.tsx` splits on `/(\{smiley\}|\{plane\})/g`.
 Unknown `{tokens}` render literally.
@@ -592,8 +590,8 @@ Unknown `{tokens}` render literally.
 | Nav anchors | `site.json` → `nav[]` | Typed and exported as `nav`, but the current header/footer do not render it |
 | Footer blurb | `components/layout/Footer.tsx` | Hardcoded: "Planning something new?…" |
 | Marquee text | `components/layout/Footer.tsx` → `MARQUEE` | "Available for freelance — say hello" |
-| Colophon / © year | `components/layout/Footer.tsx` | Hardcoded "Built with Next.js, GSAP & Three.js" / "© 2026" |
-| Footer grid | `Footer.tsx` grid classes | 6 cells: back-to-top, blurb, email, socials, location+clock, colophon. `desktop:grid-cols-6` keeps one clean row. Live telemetry lives in the header (`StatusPill`) and hero (`VisitorCount`), not the footer. |
+| Colophon / © year | `components/layout/Footer.tsx` | Hardcoded "Built with Next.js, GSAP & Three.js · Edge on Cloudflare · IaC via Terraform" / "© 2026" |
+| Footer grid | `Footer.tsx` grid classes | 6 cells: back-to-top, blurb, email, socials, location+clock, colophon. `desktop:grid-cols-6` keeps one clean row. Live telemetry lives in the header (`StatusPill`) and hero (`VisitorCount`), not the footer. The binary `<OVER/>` corner labels around the closing band are `aria-hidden` decoration. |
 
 ### 4.4 CMS ↔ JSON ↔ types contract
 
