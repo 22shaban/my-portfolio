@@ -407,6 +407,11 @@ html.lenis body {
   }
   .confidential:hover {
     transform: translateY(-2px);
+    background: color-mix(in srgb, var(--c-fg) 6%, var(--c-panel));
+  }
+  .confidential:active {
+    transform: translateY(0);
+    background: color-mix(in srgb, var(--c-fg) 9%, var(--c-panel));
   }
   .confidential[data-state="1"] {
     animation: shake 0.45s var(--ease-out);
@@ -478,5 +483,10 @@ html.lenis body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  /* Keep the tint/press cue, drop the movement. */
+  .confidential:hover,
+  .confidential:active {
+    transform: none;
   }
 }

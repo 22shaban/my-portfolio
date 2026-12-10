@@ -484,9 +484,9 @@ export const nav = site.nav;
   "timeZone": "Asia/Kolkata",
   "timeLabel": "IST",
   "ticker": [
-    "Stack | AWS · Terraform · Linux · CI/CD",
-    "Live telemetry at /status",
-    "Based in Mumbai, India",
+    "AI / Cloud · DevOps · IaC",
+    "Workflows Automated with CI/CD, Agentic AI & MCP",
+    "Zero-cost(₹0) Live telemetry at /status",
     "Scroll to explore"
   ],
   "socials": [
@@ -499,9 +499,11 @@ export const nav = site.nav;
     { "label": "Contact", "href": "#contact" }
   ],
   "confidential": [
-    { "top": "Never push directly to main.", "bottom": "Open a PR. Wait for CI." },
-    { "top": "You ran terraform apply without plan, didn't you?", "bottom": "State lock is judging you." },
-    { "top": "Don't worry - the 04:30 UTC drift bot is watching.", "bottom": "0 drift or it opens an issue." }
+    { "top": "DO NOT OPEN.", "bottom": "Seriously. Prod rules inside." },
+    { "top": "Never deploy on a Friday at 5 PM IST.", "bottom": "Unless you really miss your weekend." },
+    { "top": "It's always DNS.", "bottom": "Even when you're 100% sure it's not DNS." },
+    { "top": "99.99% uptime.", "bottom": "The other 0.01% happened during the demo." },
+    { "top": "Still clicking?", "bottom": "Fine. Go check /status." }
   ]
 }
 ```
@@ -586,7 +588,7 @@ line. Never add blank lines or `<br>` between headline lines.
 | Side note | `site.json` → `introNote` | Small muted caption |
 | Numbered interlude | `site.json` → `interlude[]` | Rendered in a 2/4-col grid; index is auto `01…`; **the 4th line is muted** by index, not content |
 | Studio paragraph | `site.json` → `studioCopy` | Every occurrence of `site.studio` is auto-wrapped in `.studio-mark` (Dirtyline). Don't add markup. |
-| Folder card messages | `site.json` → `confidential[]` | Click cycles; last state shows `(¬‿¬)` instead of a counter; an empty `bottom` renders the title only; `ConfidentialCard.tsx` has a fallback array if empty |
+| Folder card messages | `site.json` → `confidential[]` | Click cycles every state; a zero-padded `01 / 05` counter derived from `states.length` sits top-right, and the card lifts 2px with a panel tint on hover (dropped under reduced motion). An empty `bottom` renders the title only; `ConfidentialCard.tsx` has a fallback array if empty |
 | Technologies strip | `site.json` → `technologies[]` | Dot-separated line under the copy, joined with `&nbsp;·` so a line never starts with the separator. Edit one item per row. |
 
 `Inline` in `components/about/About.tsx` splits on `/(\{smiley\}|\{plane\})/g`.
@@ -729,7 +731,8 @@ Conventions:
   (`inset(-50% 0% 150%)`), which also makes the copy button unclickable.
 - Reduced motion: every animation checks
   `matchMedia("(prefers-reduced-motion: reduce)")` and returns early; CSS also
-  collapses all durations. New motion must do the same.
+  collapses all durations and drops the confidential card's hover/press lift.
+  New motion must do the same.
 
 ### 5.5 Lenis smooth scroll
 

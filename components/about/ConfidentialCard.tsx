@@ -13,15 +13,17 @@ const FALLBACK: ConfidentialState[] = [
 export default function ConfidentialCard({ className }: { className?: string }) {
   const states = site.confidential?.length ? site.confidential : FALLBACK;
   const [state, setState] = useState(0);
-  const current = states[state % states.length];
+  const index = state % states.length;
+  const current = states[index];
+  const counter = `${String(index + 1).padStart(2, "0")} / ${String(states.length).padStart(2, "0")}`;
 
   return (
     <button
       type="button"
       onClick={() => setState((s) => (s + 1) % states.length)}
-      className={`confidential group w-full max-w-full tab:w-auto ${className ?? ""}`}
+      className={`confidential group w-full max-w-full cursor-pointer tab:w-auto ${className ?? ""}`}
       data-state={state}
-      data-cursor="OPEN"
+      data-cursor="DON'T"
       aria-describedby="confidential-hint"
     >
       <FolderIcon className="h-[2.4em] w-[2.4em] shrink-0" />
@@ -37,10 +39,8 @@ export default function ConfidentialCard({ className }: { className?: string }) 
           <span className="block text-muted">{current.bottom}</span>
         ) : null}
       </span>
-      <span className="ml-auto shrink-0 text-xxs text-muted">
-        {state === states.length - 1
-          ? "(¬‿¬)"
-          : `${String(state + 1).padStart(2, "0")} / ${String(states.length).padStart(2, "0")}`}
+      <span className="ml-auto shrink-0 self-start pt-[0.15em] text-xxs text-muted tabular-nums transition-colors duration-300 group-hover:text-fg group-focus-visible:text-fg">
+        {counter}
       </span>
     </button>
   );
