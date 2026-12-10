@@ -27,6 +27,7 @@ export type Site = {
   intro: string;
   introSecondary: string;
   introNote: string;
+  technologies: string[];
   interlude: string[];
   studioCopy: string;
   ticker: string[];

@@ -47,9 +47,13 @@ export default function About() {
         toggleActions="play none none reset"
       >
         <p className="text-balance text-center text-xxs leading-[1.9] text-muted">
-          <span className="text-fg">Technologies:</span> Terraform&nbsp;·
-          Cloudflare Workers/D1/KV&nbsp;· AWS&nbsp;· Kubernetes&nbsp;· Docker&nbsp;·
-          GitHub Actions&nbsp;· Linux
+          <span className="text-fg">Technologies:</span>{" "}
+          {site.technologies.map((tech, i) => (
+            <Fragment key={`${tech}-${i}`}>
+              {i > 0 ? <>&nbsp;· </> : null}
+              {tech}
+            </Fragment>
+          ))}
         </p>
       </Reveal>
     </section>

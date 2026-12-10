@@ -283,7 +283,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │   └── favicon.ico                 classic favicon
 ├── components/
 │   ├── about/
-│   │   ├── About.tsx               "About" copy block; {smiley}/{plane} inline tokens; static Technologies strip; Reveal
+│   │   ├── About.tsx               "About" copy block; {smiley}/{plane} inline tokens; Technologies strip from site.technologies; Reveal
 │   │   ├── Interlude.tsx           4-column numbered interlude lines from site.interlude
 │   │   ├── Studio.tsx              studio paragraph; auto-wraps studio name in .studio-mark
 │   │   └── ConfidentialCard.tsx    clickable folder card cycling site.confidential states
@@ -423,6 +423,7 @@ export type Site = {
   intro: string;
   introSecondary: string;
   introNote: string;
+  technologies: string[];
   interlude: string[];
   studioCopy: string;
   ticker: string[];
@@ -454,11 +455,20 @@ export const nav = site.nav;
 ```json
 {
   "name": "Shaban Shaikh",
-  "headline": ["Cloud, DevOps &", "Infrastructure Engineer"],
+  "headline": ["AI/Cloud,", "DevOps &", "Infrastructure Engineer"],
   "statement": "Cloud infrastructure, automation and systems built to stay online.",
   "intro": "I'm {smiley} a cloud and infrastructure engineer focused on building reliable, automated and observable platforms.",
   "introSecondary": "From pipelines to production {plane} clean systems, fast feedback and boring reliability.",
-  "introNote": "that make each project stand out.",
+  "introNote": "Boring reliability by design.",
+  "technologies": [
+    "Terraform",
+    "Cloudflare Workers/D1/KV",
+    "AWS",
+    "Kubernetes",
+    "Docker",
+    "GitHub Actions",
+    "Linux"
+  ],
   "interlude": [
     "Over the years I've worked across cloud platforms, automation and infrastructure, turning manual processes into repeatable systems.",
     "From single deployments to multi-region platforms,",
@@ -468,14 +478,14 @@ export const nav = site.nav;
   "studio": "hypertech Studio",
   "studioCopy": "hypertech Studio is my practice — I work with teams that need their cloud foundations rebuilt, from CI/CD and infrastructure as code to monitoring, cost control and on-call.",
   "since": "./SINCE 2021",
-  "availability": "Open to new projects",
+  "availability": "Open to roles & projects",
   "email": "shabanshaikhit@gmail.com",
   "location": "Mumbai, India",
   "timeZone": "Asia/Kolkata",
   "timeLabel": "IST",
   "ticker": [
-    "Currently — Terraform / Kubernetes",
-    "Open to new opportunities",
+    "Stack | AWS · Terraform · Linux · CI/CD",
+    "Live telemetry at /status",
     "Based in Mumbai, India",
     "Scroll to explore"
   ],
@@ -489,9 +499,9 @@ export const nav = site.nav;
     { "label": "Contact", "href": "#contact" }
   ],
   "confidential": [
-    { "top": "Never push directly to main.", "bottom": "" },
-    { "top": "You ran terraform apply without plan, didn't you?", "bottom": "" },
-    { "top": "Don't worry — the 04:30 UTC drift bot is watching.", "bottom": "" }
+    { "top": "Never push directly to main.", "bottom": "Open a PR. Wait for CI." },
+    { "top": "You ran terraform apply without plan, didn't you?", "bottom": "State lock is judging you." },
+    { "top": "Don't worry - the 04:30 UTC drift bot is watching.", "bottom": "0 drift or it opens an issue." }
   ]
 }
 ```
@@ -557,7 +567,7 @@ Changing location/socials in `site.json` does **not** update SEO. Edit both.
 
 Hero line spacing is **not** literal spaces: `.hero-line--name` margin-bottom in
 `app/globals.css` (`0.16em`, `0.3em` at ≥768px) supplies the gap after the name
-line. Never add blank lines or `<br>` between `CLOUD` and `INFRASTRUCTURE`.
+line. Never add blank lines or `<br>` between headline lines.
 
 #### Selected Work projects
 
@@ -577,7 +587,7 @@ line. Never add blank lines or `<br>` between `CLOUD` and `INFRASTRUCTURE`.
 | Numbered interlude | `site.json` → `interlude[]` | Rendered in a 2/4-col grid; index is auto `01…`; **the 4th line is muted** by index, not content |
 | Studio paragraph | `site.json` → `studioCopy` | Every occurrence of `site.studio` is auto-wrapped in `.studio-mark` (Dirtyline). Don't add markup. |
 | Folder card messages | `site.json` → `confidential[]` | Click cycles; last state shows `(¬‿¬)` instead of a counter; an empty `bottom` renders the title only; `ConfidentialCard.tsx` has a fallback array if empty |
-| Technologies strip | `components/about/About.tsx` | Static, non-CMS line under the copy: Terraform · Cloudflare Workers/D1/KV · AWS · Kubernetes · Docker · GitHub Actions · Linux |
+| Technologies strip | `site.json` → `technologies[]` | Dot-separated line under the copy, joined with `&nbsp;·` so a line never starts with the separator. Edit one item per row. |
 
 `Inline` in `components/about/About.tsx` splits on `/(\{smiley\}|\{plane\})/g`.
 Unknown `{tokens}` render literally.
@@ -605,10 +615,13 @@ Unknown `{tokens}` render literally.
   (`content/projects`, `extension: json`, `format: json`, `identifier_field:
   slug`, create/delete true, slug pattern `^[a-z0-9]+(-[a-z0-9]+)*$`).
 - Site fields: name, headline, statement, intro, introSecondary, introNote,
-  interlude, studio, studioCopy, since, availability, email, location, timeZone,
-  timeLabel, ticker, socials, nav, confidential.
-- Project fields: title, slug, order (int ≥1, default 10), year, tags, awards,
-  hue (0–360, default 210), blurb, liveUrl (optional), repoUrl (optional).
+  technologies, interlude, studio, studioCopy, since, availability, email,
+  location, timeZone, timeLabel, ticker, socials, nav, confidential.
+- Project fields: title, slug, order (int ≥1, default 10), year, tags,
+  awards (labelled Domain / Focus), hue (0–360, default 210), blurb,
+  liveUrl (optional), repoUrl (optional).
+- The confidential card's `bottom` (Subtitle) field is optional; an empty value
+  renders the title only.
 
 **Golden rule:** a field only survives the CMS if it exists in **all three**:
 `content/*.json`, the `Site`/`Project` type in `lib/content.ts`, and

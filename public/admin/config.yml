@@ -68,6 +68,12 @@ collections:
             widget: string
             hint: Small caption next to the about text.
 
+          - name: technologies
+            label: Technologies strip
+            widget: list
+            label_singular: Technology
+            hint: Dot-separated strip under the About copy. One technology per row.
+
           - name: interlude
             label: Interlude lines
             widget: list
@@ -141,7 +147,11 @@ collections:
             hint: Clicking the folder card cycles through these.
             fields:
               - { name: top, label: Title, widget: string }
-              - { name: bottom, label: Subtitle, widget: string }
+              - name: bottom
+                label: Subtitle
+                widget: string
+                required: false
+                hint: Optional second line, shown muted under the title.
 
   # -------------------------------------------------------------------------
   # One JSON file per project: content/projects/*.json
@@ -166,6 +176,7 @@ collections:
       - name: title
         label: Title
         widget: string
+        hint: Shown in the work index and the project dialog.
 
       - name: slug
         label: Slug
@@ -184,18 +195,19 @@ collections:
       - name: year
         label: Year
         widget: string
+        hint: Shown in the work index and the project dialog.
 
       - name: tags
         label: Tags
         widget: list
         label_singular: Tag
-        hint: First tag is shown in the list row.
+        hint: Each tag becomes a pill in the work index and the project dialog.
 
       - name: awards
-        label: Recognition
+        label: Domain / Focus
         widget: list
-        label_singular: Award
-        hint: The first two non-empty entries appear in the work index.
+        label_singular: Entry
+        hint: First entry fills the Domain column, second fills Focus. All entries appear in the project dialog.
 
       - name: hue
         label: Plate hue
@@ -209,6 +221,7 @@ collections:
       - name: blurb
         label: Blurb
         widget: text
+        hint: Full description shown in the project dialog.
 
       - name: liveUrl
         label: Live site URL
