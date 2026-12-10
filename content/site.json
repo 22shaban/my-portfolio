@@ -65,15 +65,15 @@
   "confidential": [
     {
       "top": "Never push directly to main.",
-      "bottom": "Open a PR. Wait for CI."
+      "bottom": ""
     },
     {
       "top": "You ran terraform apply without plan, didn't you?",
-      "bottom": "State lock is judging you."
+      "bottom": ""
     },
     {
       "top": "Don't worry - the 04:30 UTC drift bot is watching.",
-      "bottom": "0 drift or it opens an issue."
+      "bottom": ""
     }
   ]
 }
