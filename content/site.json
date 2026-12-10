@@ -1,13 +1,14 @@
 {
   "name": "Shaban Shaikh",
   "headline": [
-    "Cloud, DevOps &",
+    "AI/Cloud,",
+    "DevOps &",
     "Infrastructure Engineer"
   ],
   "statement": "Cloud infrastructure, automation and systems built to stay online.",
   "intro": "I'm {smiley} a cloud and infrastructure engineer focused on building reliable, automated and observable platforms.",
   "introSecondary": "From pipelines to production {plane} clean systems, fast feedback and boring reliability.",
-  "introNote": "that make each project stand out.",
+  "introNote": "Boring reliability by design.",
   "interlude": [
     "Over the years I've worked across cloud platforms, automation and infrastructure, turning manual processes into repeatable systems.",
     "From single deployments to multi-region platforms,",
@@ -17,14 +18,14 @@
   "studio": "hypertech Studio",
   "studioCopy": "hypertech Studio is my practice. I work with teams that need their cloud foundations rebuilt, from CI/CD and infrastructure as code to monitoring, cost control and on-call.",
   "since": "./SINCE 2021",
-  "availability": "Open to new projects",
+  "availability": "Open to roles & projects",
   "email": "shabanshaikhit@gmail.com",
   "location": "Mumbai, India",
   "timeZone": "Asia/Kolkata",
   "timeLabel": "IST",
   "ticker": [
-    "Currently — Terraform / Kubernetes",
-    "Open to new opportunities",
+    "Stack | AWS · Terraform · Linux · CI/CD",
+    "Live telemetry at /status",
     "Based in Mumbai, India",
     "Scroll to explore"
   ],
@@ -55,15 +56,15 @@
   "confidential": [
     {
       "top": "Never push directly to main.",
-      "bottom": ""
+      "bottom": "Open a PR. Wait for CI."
     },
     {
       "top": "You ran terraform apply without plan, didn't you?",
-      "bottom": ""
+      "bottom": "State lock is judging you."
     },
     {
-      "top": "Don't worry — the 04:30 UTC drift bot is watching.",
-      "bottom": ""
+      "top": "Don't worry - the 04:30 UTC drift bot is watching.",
+      "bottom": "0 drift or it opens an issue."
     }
   ]
 }
