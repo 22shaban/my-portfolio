@@ -31,7 +31,6 @@ export default function CustomCursor() {
       target.y = e.clientY;
       xTo(e.clientX);
       yTo(e.clientY);
-      start();
     };
 
     const setActive = (value: boolean, text = "") => {
@@ -57,51 +56,23 @@ export default function CustomCursor() {
     const onLeave = () => setActive(false);
 
     let raf = 0;
-
-    const write = () => {
+    const loop = () => {
+      pos.x += (target.x - pos.x) * 0.16;
+      pos.y += (target.y - pos.y) * 0.16;
       ring.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) translate(-50%, -50%)`;
+      raf = requestAnimationFrame(loop);
     };
-
-    // The ring only needs frames while it is catching up to the pointer. Once
-    // it settles the loop stops, so an idle page runs no cursor RAF at all.
-    const tick = () => {
-      raf = 0;
-      const dx = target.x - pos.x;
-      const dy = target.y - pos.y;
-      if (Math.abs(dx) < 0.08 && Math.abs(dy) < 0.08) {
-        pos.x = target.x;
-        pos.y = target.y;
-        write();
-        return;
-      }
-      pos.x += dx * 0.16;
-      pos.y += dy * 0.16;
-      write();
-      raf = requestAnimationFrame(tick);
-    };
-
-    const start = () => {
-      if (!raf && !document.hidden) raf = requestAnimationFrame(tick);
-    };
-
-    const onVisibility = () => {
-      if (!document.hidden) start();
-    };
-
-    write();
-    start();
+    loop();
 
     window.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("mouseover", onOver);
     document.addEventListener("mouseleave", onLeave);
-    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("mouseover", onOver);
       document.removeEventListener("mouseleave", onLeave);
-      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
