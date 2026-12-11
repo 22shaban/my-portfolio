@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { gsap } from "@/lib/gsap";
 import { projects, type Project } from "@/lib/content";
 import { ArrowUpRight } from "@/components/ui/icons";
@@ -161,6 +162,15 @@ export default function WorkList() {
                     </span>
                   ))}
                 </div>
+                <Link
+                  href={`/projects/${p.slug}`}
+                  onClick={(event) => event.stopPropagation()}
+                  className="relative z-20 mt-[0.85em] inline-flex w-max items-center gap-[0.35em] text-xxs text-muted transition-colors duration-300 hover:text-fg"
+                  data-cursor="READ"
+                >
+                  Case study
+                  <span aria-hidden="true">→</span>
+                </Link>
               </div>
 
               <div className="hidden text-xxs tab:block">

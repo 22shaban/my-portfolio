@@ -28,6 +28,6 @@
 
 ## Live systems
 
-- [Edge Synthetic Monitor](https://shabanshaikh.me/status): Five-minute synthetic HTTP probes from Cloudflare Workers cron triggers across three live endpoints, with latency and uptime history stored in D1.
-- [Terraform Drift Bot](https://github.com/22shaban/my-portfolio/actions/workflows/terraform-drift.yml): Daily GitHub Actions drift detection against HCP Terraform state that opens or closes a labeled issue when the plan is not clean.
-- [Edge Visitor Counter](https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count): Zero-cost Workers and KV telemetry API, provisioned end to end with Terraform and guarded by strict origin CORS.
+- [Edge Synthetic Monitor](https://shabanshaikh.me/projects/edge-synthetic-monitor): Case study — five-minute synthetic HTTP probes from Cloudflare Workers cron triggers across three live endpoints, with latency and uptime history stored in D1. Live: [status page](https://shabanshaikh.me/status) · Code: [infra/monitor](https://github.com/22shaban/my-portfolio/tree/main/infra/monitor).
+- [Terraform Drift Bot](https://shabanshaikh.me/projects/terraform-drift-bot): Case study — daily GitHub Actions drift detection against HCP Terraform state that opens or closes a labeled issue when the plan is not clean. Live: [drift workflow](https://github.com/22shaban/my-portfolio/actions/workflows/terraform-drift.yml) · Code: [terraform-drift.yml](https://github.com/22shaban/my-portfolio/blob/main/.github/workflows/terraform-drift.yml).
+- [Edge Visitor Counter](https://shabanshaikh.me/projects/edge-visitor-counter): Case study — zero-cost Workers and KV telemetry API, provisioned end to end with Terraform and guarded by strict origin CORS. Live: [count endpoint](https://portfolio-visitor-counter.shabanshaikhit.workers.dev/count) · Code: [infra/worker](https://github.com/22shaban/my-portfolio/tree/main/infra/worker).

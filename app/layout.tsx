@@ -103,12 +103,44 @@ const personSchema = {
   ],
   knowsAbout: [
     "Cloud infrastructure",
-    "Kubernetes",
-    "Terraform",
-    "CI/CD",
-    "Observability",
     "AWS",
+    "Terraform",
+    "HCP Terraform",
+    "Cloudflare Workers",
+    "GitHub Actions",
+    "CI/CD",
+    "Kubernetes",
+    "Linux",
+    "Observability",
+    "Site Reliability Engineering",
+    "Infrastructure as Code",
+    "Agentic AI",
   ],
+  hasCredential: [
+    {
+      "@type": "EducationalOccupationalCredential",
+      name: "AWS Certified Cloud Practitioner (CLF-C02)",
+      credentialCategory: "certification",
+      recognizedBy: {
+        "@type": "Organization",
+        name: "Amazon Web Services",
+      },
+    },
+    {
+      "@type": "EducationalOccupationalCredential",
+      name: "AWS re/Start Graduate",
+      credentialCategory: "certificate",
+      recognizedBy: {
+        "@type": "Organization",
+        name: "Amazon Web Services",
+      },
+    },
+  ],
+  worksFor: {
+    "@type": "Organization",
+    name: "hypertech Studio",
+    url: SITE_URL,
+  },
 };
 
 const websiteSchema = {

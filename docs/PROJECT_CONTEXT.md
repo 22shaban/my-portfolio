@@ -275,7 +275,9 @@ D:\For Portfolio\Portfolio Sample 1\
 │   ├── page.tsx                    single-page composition: Preloader, WebGL, Header, sections, Footer
 │   ├── globals.css                 ALL styling: Tailwind import, variants, tokens, fonts, components
 │   ├── robots.ts                   metadata route → /robots.txt (disallow /admin)
-│   ├── sitemap.ts                  metadata route → /sitemap.xml (home + /status)
+│   ├── sitemap.ts                  metadata route → /sitemap.xml (home, /status, 3 case studies)
+│   ├── projects/
+│   │   └── [slug]/page.tsx         static case studies: metadata, 3 JSON-LD blocks, editorial layout
 │   ├── status/
 │   │   └── page.tsx                server shell for /status (Header + dashboard + Footer)
 │   ├── icon.svg                    master icon art (dark square + serif S) → /icon.svg
@@ -317,10 +319,10 @@ D:\For Portfolio\Portfolio Sample 1\
 │   │   ├── WebGLStage.tsx          fixed canvas; lazily imports FogScene when idle
 │   │   └── FogScene.ts             Three.js fog shader scene + pointer/theme/scroll uniforms
 │   └── work/
-│       ├── WorkList.tsx            work index rows, char-roll titles, row reveal, dialog state
+│       ├── WorkList.tsx            work index rows, char-roll titles, row reveal, dialog state, case-study links
 │       ├── HoverPreview.tsx        lagging floating preview card (desktop pointer only)
 │       ├── ProjectPlate.tsx        canvas that draws a project's procedural plate
-│       └── WorkDialog.tsx          bottom-sheet project dialog (Escape, focus, Lenis stop, optional live/repo links)
+│       └── WorkDialog.tsx          bottom-sheet project dialog (Escape, focus, Lenis stop, live/repo/case-study links)
 ├── content/
 │   ├── site.json                   EVERY editable global string (hero → footer)
 │   ├── projects/                   3 project JSON files (one per project)
@@ -362,6 +364,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │       └── dist/index.js           esbuild bundle (~1.9 KB) uploaded by Terraform (gitignored)
 ├── lib/
 │   ├── content.ts                  typed access: Site/Project types, site, projects exports
+│   ├── case-studies.ts             long-form case-study copy, joined to Project metadata by slug
 │   ├── gsap.ts                     client-only plugin registration, custom ease, mainTextIn
 │   ├── site-meta.ts                SITE_URL / SITE_NAME / SITE_TITLE / SITE_TAGLINE
 │   ├── store.ts                    mutable hoverStore shared with the WebGL loop
@@ -654,7 +657,8 @@ and the fog never remounts on client navigation.
 <Footer />
 ```
 
-Routes: `/` and `/status` (both share the layout, header, footer and canvas).
+Routes: `/`, `/status` and the three statically generated
+`/projects/<slug>` case studies (all share the layout, header, footer and canvas).
 Metadata routes: `/robots.txt`, `/sitemap.xml`, `/icon.svg`, `/apple-icon.png`,
 `/favicon.ico`. `/admin` is a rewrite to a static HTML file, not a React route.
 
@@ -1417,8 +1421,8 @@ Notes:
 - The WebGL fog and preloader are mounted in `app/page.tsx`, **not** the layout,
   so new routes have neither unless you add them.
 - Heavy client libs (`three`, GSAP) must only be reached from client components.
-- If the route should be indexed, update `app/sitemap.ts` (home and `/status`
-  are listed today).
+- If the route should be indexed, update `app/sitemap.ts` (home, `/status` and
+  the three case studies are listed today).
 - The root layout metadata uses a `%s — Shaban Shaikh` template.
 
 ### 7.3 Update the Worker API
@@ -1540,19 +1544,44 @@ Checklist:
   `WebSite`), a `<link rel="alternate" type="text/plain" href="/llms.txt"
   title="LLMs.txt">` discovery tag, and the skip link as the first focusable
   element in `<body>` (`#main`).
+  - `Person` carries the name, job title, Mumbai address, GitHub/LinkedIn
+    `sameAs`, the exact 13 `knowsAbout` topics (Cloud infrastructure, AWS,
+    Terraform, HCP Terraform, Cloudflare Workers, GitHub Actions, CI/CD,
+    Kubernetes, Linux, Observability, Site Reliability Engineering,
+    Infrastructure as Code, Agentic AI), two
+    `EducationalOccupationalCredential` entries (AWS Certified Cloud
+    Practitioner CLF-C02 and AWS re/Start Graduate, both recognised by Amazon
+    Web Services) and `worksFor` hypertech Studio pointing at `SITE_URL`.
+    `WebSite` is unchanged.
 - Analytics: when `NEXT_PUBLIC_GA_ID` is non-empty, `app/layout.tsx` renders
   Google Analytics 4 through `next/script` with `strategy="afterInteractive"`
   — the `gtag.js` loader plus an inline `gtag('config', …)` init. An unset,
   empty or whitespace-only ID renders nothing at all (CI/local builds).
-- `app/sitemap.ts`: two URLs — `SITE_URL` (`monthly`, priority 1) and
-  `${SITE_URL}/status` (`hourly`, priority 0.6).
+- `app/projects/[slug]/page.tsx`: `generateStaticParams()` over the three
+  project slugs, so each case study is prerendered HTML and unknown slugs hit
+  `notFound()`. Copy lives in `lib/case-studies.ts` and joins `Project.title/year/tags/
+  liveUrl/repoUrl` by slug. Each page renders a `CASE STUDY · <year>` eyebrow,
+  title, Domain/Focus, stack pills, live/repo buttons, five sections (Problem,
+  Architecture & Data Flow with an ASCII diagram, Key Engineering Decisions,
+  Verification & Live Proof, FAQ) and three JSON-LD blocks: `TechArticle`
+  (author/publisher Shaban Shaikh), `BreadcrumbList` (Home → Projects →
+  title, Projects pointing at `/#work`) and `FAQPage` matching the visible
+  three Q&As. Metadata uses an absolute
+  `<Project Title> — Case Study | Shaban Shaikh` title and a per-slug canonical.
+  The work list rows and `WorkDialog` both link to `/projects/<slug>`; the row
+  link is real server HTML and stops propagation so the overlay button still
+  opens the dialog.
+- `app/sitemap.ts`: five URLs — `SITE_URL` (`monthly`, priority 1),
+  `${SITE_URL}/status` (`hourly`, priority 0.6) and the three
+  `${SITE_URL}/projects/<slug>` case studies (`monthly`, priority 0.8).
 - `app/robots.ts`: allow `/`, disallow `/admin`, sitemap + host from `SITE_URL`.
 - `public/llms.txt`: GEO summary for AI crawlers and assistants (llms.txt
   convention: `# name`, one-line blockquote, H2 link sections). Names the role,
   Mumbai location, core stack, `/status`, the three live systems, GitHub and
-  LinkedIn. Served verbatim at `/llms.txt`, advertised in the layout head as
-  `<link rel="alternate" type="text/plain" title="LLMs.txt">`; update it whenever
-  the stack, live systems or profile links change.
+  LinkedIn. Each live system links its case study alongside the live endpoint
+  and repository. Served verbatim at `/llms.txt`, advertised in the layout head
+  as `<link rel="alternate" type="text/plain" title="LLMs.txt">`; update it
+  whenever the stack, live systems or profile links change.
 - `next.config.ts`:
   - `reactStrictMode: true`, `poweredByHeader: false`.
   - Rewrites `/admin` and `/admin/` → `/admin/index.html`.
@@ -1580,7 +1609,7 @@ Checklist:
 ```powershell
 # Frontend
 npx tsc --noEmit                 # must be silent (clean)
-npm run build                    # prebuild regenerates content; 10 prerendered pages / 7 routes
+npm run build                    # prebuild regenerates content; 13 prerendered pages including 3 case studies
 
 # Worker (standalone project)
 npx tsc --noEmit -p infra/worker
@@ -1679,6 +1708,8 @@ Known failure modes:
 | Scroll reveal | `Reveal.tsx` |
 | Work rows/titles/hover | `WorkList.tsx` + `.work-*` CSS |
 | Work dialog/links | `WorkDialog.tsx` (+ `Project.liveUrl/repoUrl`) |
+| Case-study copy | `lib/case-studies.ts` (joins `Project` metadata by slug) |
+| Case-study pages/JSON-LD | `app/projects/[slug]/page.tsx` |
 | Project art | `lib/workTextures.ts` |
 | Fog shader | `FogScene.ts`; boot in `WebGLStage.tsx` (mounted in `app/layout.tsx`) |
 | Metadata/JSON-LD | `app/layout.tsx`, `lib/site-meta.ts` |

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
+import Link from "next/link";
 import { gsap } from "@/lib/gsap";
 import { getLenis } from "@/components/providers/SmoothScroll";
 import type { Project } from "@/lib/content";
@@ -134,6 +135,14 @@ export default function WorkDialog({ project, index, onClose }: Props) {
 
                 {project.liveUrl || project.repoUrl ? (
                   <div className="mt-[0.7em] flex flex-wrap gap-[0.6em]">
+                    <Link
+                      href={`/projects/${project.slug}`}
+                      className="inline-flex items-center gap-[0.5em] border border-line bg-panel px-[1em] py-[0.7em] text-xxs text-muted transition-colors duration-300 hover:border-fg hover:text-fg"
+                      data-cursor="READ"
+                    >
+                      Case study
+                      <span aria-hidden="true">→</span>
+                    </Link>
                     {project.liveUrl ? (
                       <a
                         href={project.liveUrl}
