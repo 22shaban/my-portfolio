@@ -1544,8 +1544,8 @@ Checklist:
   `WebSite`), a `<link rel="alternate" type="text/plain" href="/llms.txt"
   title="LLMs.txt">` discovery tag, and the skip link as the first focusable
   element in `<body>` (`#main`).
-  - `Person` carries the name, job title, Mumbai address, GitHub/LinkedIn
-    `sameAs`, the exact 13 `knowsAbout` topics (Cloud infrastructure, AWS,
+  - `Person` carries the name, job title, Mumbai address, GitHub/LinkedIn/
+    Dev.to `sameAs`, the exact 13 `knowsAbout` topics (Cloud infrastructure, AWS,
     Terraform, HCP Terraform, Cloudflare Workers, GitHub Actions, CI/CD,
     Kubernetes, Linux, Observability, Site Reliability Engineering,
     Infrastructure as Code, Agentic AI), two
@@ -1577,11 +1577,11 @@ Checklist:
 - `app/robots.ts`: allow `/`, disallow `/admin`, sitemap + host from `SITE_URL`.
 - `public/llms.txt`: GEO summary for AI crawlers and assistants (llms.txt
   convention: `# name`, one-line blockquote, H2 link sections). Names the role,
-  Mumbai location, core stack, `/status`, the three live systems, GitHub and
-  LinkedIn. Each live system links its case study alongside the live endpoint
-  and repository. Served verbatim at `/llms.txt`, advertised in the layout head
-  as `<link rel="alternate" type="text/plain" title="LLMs.txt">`; update it
-  whenever the stack, live systems or profile links change.
+  Mumbai location, core stack, `/status`, the three live systems, GitHub,
+  LinkedIn and Dev.to. Each live system links its case study alongside the live
+  endpoint and repository. Served verbatim at `/llms.txt`, advertised in the
+  layout head as `<link rel="alternate" type="text/plain" title="LLMs.txt">`;
+  update it whenever the stack, live systems or profile links change.
 - `next.config.ts`:
   - `reactStrictMode: true`, `poweredByHeader: false`.
   - Rewrites `/admin` and `/admin/` → `/admin/index.html`.

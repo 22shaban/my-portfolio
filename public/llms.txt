@@ -25,6 +25,7 @@
 - [Status](https://shabanshaikh.me/status): Live 24-hour availability and latency for the site and its edge services, checked every five minutes.
 - [GitHub](https://github.com/22shaban): Source code for the portfolio, Workers and Terraform infrastructure.
 - [LinkedIn](https://linkedin.com/in/isthatshaban): Professional profile and experience.
+- [Dev.to](https://dev.to/shabanshaikh): Articles and notes on cloud, DevOps and infrastructure.
 
 ## Live systems
 

@@ -100,6 +100,7 @@ const personSchema = {
   sameAs: [
     "https://github.com/22shaban",
     "https://www.linkedin.com/in/isthatshaban",
+    "https://dev.to/shabanshaikh",
   ],
   knowsAbout: [
     "Cloud infrastructure",
