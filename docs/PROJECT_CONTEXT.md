@@ -369,7 +369,7 @@ D:\For Portfolio\Portfolio Sample 1\
 │   ├── site-meta.ts                SITE_URL / SITE_NAME / SITE_TITLE / SITE_TAGLINE
 │   ├── store.ts                    mutable hoverStore shared with the WebGL loop
 │   ├── utils.ts                    cn, clamp, lerp, formatTime, seeded PRNG, binary
-│   └── workTextures.ts             procedural project plates (Canvas2D, no image assets)
+│   └── workTextures.ts             procedural project plates (Canvas2D, cached, no image assets)
 ├── public/
 │   ├── admin/
 │   │   ├── index.html              Sveltia CMS boot page served at /admin
@@ -741,7 +741,10 @@ Conventions:
 ### 5.5 Lenis smooth scroll
 
 - Singleton created in `SmoothScroll` with **only** `{ smoothWheel: true }`.
-- `gsap.ticker.add(raf)` drives Lenis; `gsap.ticker.lagSmoothing(0)`.
+- `gsap.ticker.add(raf)` drives Lenis; `gsap.ticker.lagSmoothing(0)`. This is the
+  only scroll clock — Lenis must never get its own `requestAnimationFrame`
+  (that used to be the classic double-loop jank), and GSAP tweens/ScrollTrigger
+  ride the same ticker.
 - `hoverStore.scroll` / `.scrollVelocity` are updated on Lenis scroll.
 - `lenis.stop()` / `.start()` in `WorkDialog` while the sheet is open.
 - `scrollToTop()` (Footer) uses Lenis when available, native smooth otherwise.
@@ -750,6 +753,11 @@ Conventions:
 - Disabled entirely under reduced motion (native scroll then).
 - HTML hooks: `.lenis`, `.lenis-smooth`, `.lenis-stopped` are styled in CSS —
   don't remove those rules.
+- `CustomCursor` and `HoverPreview` each own a small RAF loop that **parks when
+  idle** (cursor: settled within 0.08px; preview: hidden or settled) and resumes
+  on `pointermove`/`visibilitychange`. Only the GSAP ticker and the throttled fog
+  loop run continuously; measured ~3 RAF callbacks per frame at rest instead of
+  four always-on loops.
 
 ### 5.6 Preloader gate (critical for hero edits)
 
@@ -785,10 +793,23 @@ Conventions:
   - On failure adds `.no-webgl` to `<html>`; disposes the scene on unmount.
 - `FogScene`: orthographic full-screen plane, raw GLSL fbm noise; uniforms
   `uRes`, `uTime`, `uPointer`, `uPointerStrength`, `uScroll`, `uTheme`, `uIntro`.
-  DPR clamped to 1 on mobile, 1.35 desktop; `OCTAVES` 3 mobile / 4 desktop.
-- Performance watchdog: after 90 frames, if the average frame > 24ms, it drops
-  pixel ratio to 1 once.
-- Pauses the RAF loop on `document.hidden`, resumes on visibility.
+  DPR is clamped to **0.75** (mobile and desktop) — the smoke is a soft gradient,
+  so a sub-CSS-pixel backing store is invisible but cuts fragment work by ~44%
+  against DPR 1 and ~69% against the old 1.35 desktop cap. `OCTAVES` 3 mobile /
+  4 desktop.
+- The render loop is **30 fps**, not display-rate: the RAF callback stays
+  scheduled (so it wakes with vsync) but exits before touching uniforms until
+  `1/30s` has elapsed. Measured at ~27 draws/s idle versus one draw per display
+  frame before. Pointer bloom decay is frame-rate independent
+  (`0.965 ** (dt * 60)`), so the look is identical at 30 and 60 fps.
+- Shader time accumulates from rendered `dt` (not wall clock), so a hidden tab
+  does not make the smoke jump when it comes back.
+- Performance watchdog: after 90 rendered frames, if the average frame > 45ms,
+  it drops pixel ratio to 0.6 once.
+- Pauses the RAF loop entirely on `document.hidden`, resumes on visibility with
+  a fresh timestamp. `start()` is idempotent (`if (this.raf) return`), and
+  `dispose()` cancels the frame times and calls `forceContextLoss()`, so
+  Strict Mode/HMR remounts cannot leave a second loop or a leaked context.
 - Pointer/scroll data flows through `lib/store.ts` (`hoverStore`) — deliberately
   outside React so pointer movement never re-renders. Don't lift this into state.
 - Theme: the shader reads `document.documentElement.dataset.theme` each frame and
@@ -810,7 +831,10 @@ Conventions:
   `[word-spacing:0.16em]`, so `EDGE SYNTHETIC MONITOR` keeps a clean gap.
 - `HoverPreview` is desktop-pointer only (`(hover: none)` returns early), fixed,
   `pointer-events-none`, z-95, follows the cursor with a 0.16 lerp and slight
-  tilt; hides on scroll and when the dialog opens.
+  tilt; hides on scroll and when the dialog opens. Its RAF loop only runs while
+  the card is on screen *and* still moving — when idle it parks, which also stops
+  the per-frame `offsetWidth`/`offsetHeight` reads (a forced layout) that used to
+  run for the whole session.
 - `WorkDialog` is a bottom sheet: `yPercent 102 → 0` (0.95s expo.out), backdrop
   fade, `Escape` closes, focus moves to close and is restored, Lenis stops/starts.
   It is conditional (`{active && ...}`); all cleanup lives in the effect.
@@ -819,6 +843,12 @@ Conventions:
 - Canvas plates: `ProjectPlate` draws `drawWorkTexture(canvas, project, index)`
   (gradient + blooms + editorial rules + oversized initial + index/year + grain)
   and redraws after `document.fonts.ready`. `hue` is the only colour input.
+  The grain pass is the one `getImageData` readback in the app: it runs on an
+  offscreen canvas created with `{ willReadFrequently: true }`, and the finished
+  plate is cached per `slug:index:size:font-status` (`lib/workTextures.ts`,
+  LRU-capped at 12). Hovering, re-hovering and opening the dialog therefore cost
+  a `drawImage`, never another readback — and Chrome logs no
+  "Multiple readback operations using getImageData" warning.
 
 ### 5.9 Theme system
 
@@ -1611,6 +1641,11 @@ Checklist:
 npx tsc --noEmit                 # must be silent (clean)
 npm run build                    # prebuild regenerates content; 13 prerendered pages including 3 case studies
 
+# Runtime budget / console (needs `npm start` on :3000 and ref/ playwright-core)
+node qa/perf-check.cjs           # 0 Canvas2D readback warnings, 0 console errors, fog backing store at 0.75 DPR
+node qa/perf-draws.cjs           # ~27 fog draws/s idle, 0 while document.hidden, resumes on visibility
+node qa/perf-context.cjs         # un-flagged canvas still warns (detector proof); 1 WebGL context across client nav
+
 # Worker (standalone project)
 npx tsc --noEmit -p infra/worker
 cd infra/worker; npm run build   # writes dist/index.js
@@ -1682,6 +1717,9 @@ Known failure modes:
 | Drift workflow: "Worker bundle not found" | Workspace is in Remote execution mode; set it to Local (§6.5) |
 | Drift workflow can't open/close issues | Repo Actions token is read-only; allow write or keep `issues: write` |
 | Drift plan shows only `Changes to Outputs` | State predates `workers_subdomain`; apply once with the same variable (§6.6) |
+| Chrome warns "Multiple readback operations using getImageData" | Only the grain pass reads pixels; it must stay on the offscreen `willReadFrequently` canvas in `renderWorkTexture`, and results must stay cached — never add a per-frame `getImageData` on a visible canvas |
+| Fog looks blocky / banded | Backing store is intentionally 0.75 DPR (`FogScene.MAX_DPR`); raise it only together with a re-measure of `qa/perf-draws.cjs` |
+| Cursor or hover preview stuck | Their loops park when idle and restart on `pointermove`/`visibilitychange`; do not add a second always-on loop |
 
 ---
 

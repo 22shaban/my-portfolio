@@ -18,6 +18,7 @@ export default function HoverPreview({ item }: { item: HoverItem }) {
   const pointer = useRef({ x: 0, y: 0 });
   const current = useRef({ x: 0, y: 0 });
   const itemRef = useRef(item);
+  const startRef = useRef<() => void>(() => {});
   const [label, setLabel] = useState<HoverItem>(null);
 
   itemRef.current = item;
@@ -54,27 +55,55 @@ export default function HoverPreview({ item }: { item: HoverItem }) {
       lastX = e.clientX;
       pointer.current.x = e.clientX;
       pointer.current.y = e.clientY;
+      start();
     };
 
-    const loop = () => {
-      raf = requestAnimationFrame(loop);
+    // The card follows the pointer only while it is on screen. When it is not
+    // shown the loop parks, which also stops the per-frame offsetWidth /
+    // offsetHeight reads (a forced layout) that used to run forever.
+    const tick = () => {
+      raf = 0;
       const outer = outerRef.current;
       const inner = innerRef.current;
-      if (!outer || !inner || !shownRef.current) return;
+      if (!outer || !inner || !shownRef.current || document.hidden) return;
 
       const t = targetPos();
-      current.current.x += (t.x - current.current.x) * 0.16;
-      current.current.y += (t.y - current.current.y) * 0.16;
+      const dx = t.x - current.current.x;
+      const dy = t.y - current.current.y;
+      if (Math.abs(dx) < 0.2 && Math.abs(dy) < 0.2 && Math.abs(tilt) < 0.02) {
+        current.current.x = t.x;
+        current.current.y = t.y;
+        tilt = 0;
+        outer.style.transform = `translate3d(${t.x}px, ${t.y}px, 0)`;
+        inner.style.rotate = "0deg";
+        return;
+      }
+
+      current.current.x += dx * 0.16;
+      current.current.y += dy * 0.16;
       outer.style.transform = `translate3d(${current.current.x}px, ${current.current.y}px, 0)`;
       tilt *= 0.92;
       inner.style.rotate = `${tilt.toFixed(2)}deg`;
+      raf = requestAnimationFrame(tick);
     };
 
-    loop();
+    const start = () => {
+      if (!raf && !document.hidden) raf = requestAnimationFrame(tick);
+    };
+    startRef.current = start;
+
+    const onVisibility = () => {
+      if (!document.hidden) start();
+    };
+
+    start();
     window.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelAnimationFrame(raf);
+      startRef.current = () => {};
       window.removeEventListener("pointermove", onMove);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -118,6 +147,8 @@ export default function HoverPreview({ item }: { item: HoverItem }) {
     gsap.killTweensOf([inner, art]);
     const wasShown = shownRef.current;
     shownRef.current = true;
+    // wake the follow loop now that the card is on screen
+    startRef.current();
 
     if (!wasShown) {
       gsap.fromTo(

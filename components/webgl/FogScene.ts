@@ -95,12 +95,20 @@ const FOG_FRAG = /* glsl */ `
 `;
 
 export class FogScene {
+  // The fog is a soft gradient, so it does not need a device-pixel-perfect
+  // backing store. 0.75 cuts fragment work by ~44% against DPR 1 and ~69%
+  // against the previous 1.35 cap, with no visible change in the smoke.
+  private static readonly MAX_DPR = 0.75;
+  private static readonly FALLBACK_DPR = 0.6;
+  private static readonly FRAME_MS = 1000 / 30;
+  private static readonly WATCHDOG_MS = 0.045;
+
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private fogMat: THREE.ShaderMaterial;
   private last = 0;
-  private started = 0;
+  private clock = 0;
   private raf = 0;
   private disposed = false;
   private intro = 0;
@@ -114,7 +122,7 @@ export class FogScene {
 
   constructor(canvas: HTMLCanvasElement) {
     const isMobile = window.matchMedia("(max-width: 768px)").matches;
-    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1 : 1.35);
+    const dpr = Math.min(window.devicePixelRatio || 1, FogScene.MAX_DPR);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -175,34 +183,48 @@ export class FogScene {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
     } else if (!this.raf && !this.disposed) {
-      this.last = performance.now();
+      this.last = performance.now() - FogScene.FRAME_MS;
       this.loop();
     }
   };
 
   start() {
-    this.last = performance.now();
-    this.started = this.last;
+    if (this.disposed || this.raf) return;
+    this.last = performance.now() - FogScene.FRAME_MS;
     this.loop();
   }
 
   private loop = () => {
     if (this.disposed) return;
+    // Stop scheduling entirely while the tab is hidden; visibilitychange
+    // restarts the loop with a fresh timestamp.
+    if (document.hidden) {
+      this.raf = 0;
+      return;
+    }
     this.raf = requestAnimationFrame(this.loop);
 
     const now = performance.now();
-    const dt = Math.min((now - this.last) / 1000, 0.05);
+    const elapsed = now - this.last;
+    // Ambient fog does not need 60 fps: render on a 30 fps cadence, but keep
+    // the RAF callback cheap on the frames we skip.
+    if (elapsed < FogScene.FRAME_MS) return;
+
+    const dt = Math.min(elapsed / 1000, 0.05);
     this.last = now;
-    const time = (now - this.started) / 1000;
+    // Accumulate rendered time instead of wall-clock time, so pausing on a
+    // hidden tab never makes the smoke jump when the tab is shown again.
+    this.clock += dt;
+    const time = this.clock;
 
     // frame budget watchdog — drop resolution once if we're struggling
     if (!this.downgraded) {
       this.frameAcc += dt;
       this.frameCount++;
       if (this.frameCount > 90) {
-        if (this.frameAcc / this.frameCount > 0.024) {
+        if (this.frameAcc / this.frameCount > FogScene.WATCHDOG_MS) {
           this.downgraded = true;
-          this.renderer.setPixelRatio(1);
+          this.renderer.setPixelRatio(FogScene.FALLBACK_DPR);
           this.resize();
         }
         this.frameAcc = 0;
@@ -231,7 +253,8 @@ export class FogScene {
       (hoverStore.pointerX - hoverStore.smoothX) * Math.min(1, dt * 5);
     hoverStore.smoothY +=
       (hoverStore.pointerY - hoverStore.smoothY) * Math.min(1, dt * 5);
-    hoverStore.pointerStrength *= 0.965;
+    // keep the pointer bloom decay identical at 30 fps and 60 fps
+    hoverStore.pointerStrength *= Math.pow(0.965, dt * 60);
 
     const u = this.fogMat.uniforms;
     u.uTime.value = time;
@@ -247,6 +270,7 @@ export class FogScene {
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    this.raf = 0;
     window.removeEventListener("resize", this.resize);
     window.removeEventListener("pointermove", this.onPointer);
     document.removeEventListener("visibilitychange", this.onVisibility);
@@ -256,5 +280,8 @@ export class FogScene {
     });
     this.fogMat.dispose();
     this.renderer.dispose();
+    // Release the GPU context explicitly; WebGL contexts are a limited
+    // resource and Strict Mode / HMR can remount this component.
+    this.renderer.forceContextLoss();
   }
 }
