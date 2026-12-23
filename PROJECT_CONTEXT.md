@@ -986,6 +986,15 @@ Targets, in order: `https://shabanshaikh.me`,
 followed) is `200–399`; any exception records status `0`. Requests time out
 after 10s and the body is cancelled, so cron cost stays tiny.
 
+> **Same-zone probe:** the Edge visitor API target lives on the same
+> `*.shabanshaikhit.workers.dev` zone as the monitor Worker. A Worker-to-Worker
+> `fetch()` to a host on its own zone is routed back through the zone and fails
+> with **Cloudflare Error 1042**, which the probe records as a false-positive
+> `404`. `cloudflare_workers_script.monitor` therefore sets
+> `compatibility_flags = ["global_fetch_strictly_public"]` so `fetch()` resolves
+> the public hostname directly at Cloudflare's edge. Apply Terraform after
+> changing anything around that target.
+
 Response shape for `/status` (mirrored in `components/status/types.ts`):
 
 ```json
@@ -1175,6 +1184,9 @@ Paste `terraform output monitor_d1_id` into the commented `database_id` for
 - `locals.monitor_bundle = "${path.module}/../monitor/dist/index.js"` with the
   same `try(file(...), "")` + `lifecycle.precondition` pattern as the counter.
 - `cloudflare_workers_script.monitor`: `module = true`, `compatibility_date`,
+  `compatibility_flags = ["global_fetch_strictly_public"]` (required so the
+  Edge visitor API probe can `fetch()` the counter Worker on the same
+  `workers.dev` zone without Cloudflare Error 1042),
   a `d1_database_binding { name = "MONITOR_DB", database_id =
   cloudflare_d1_database.monitor.id }`, and a
   `secret_text_binding { name = "GITHUB_TOKEN", text = var.github_token }` that
@@ -1682,6 +1694,7 @@ Known failure modes:
 | Drift workflow: "Worker bundle not found" | Workspace is in Remote execution mode; set it to Local (§6.5) |
 | Drift workflow can't open/close issues | Repo Actions token is read-only; allow write or keep `issues: write` |
 | Drift plan shows only `Changes to Outputs` | State predates `workers_subdomain`; apply once with the same variable (§6.6) |
+| `Edge visitor API` card shows 404 while `/count` answers 200 | Monitor `fetch()` to the same `workers.dev` zone hits Cloudflare Error 1042; `monitor.tf` must keep `compatibility_flags = ["global_fetch_strictly_public"]` and be applied |
 
 ---
 

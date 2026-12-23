@@ -34,6 +34,7 @@ Thumbs.db
 # local research / QA captures (not part of the template)
 ref/
 qa/
+.serena/
 
 # build/start logs
 *.log

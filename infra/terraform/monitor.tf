@@ -21,6 +21,12 @@ resource "cloudflare_workers_script" "monitor" {
   content            = local.monitor_source
   module             = true
   compatibility_date = var.compatibility_date
+  # The probe for the counter API fetches another Worker on the same
+  # workers.dev zone (*.shabanshaikhit.workers.dev). Without this flag that
+  # subrequest is routed back through the zone and fails with Cloudflare
+  # Error 1042, which the monitor records as a false-positive 404. The flag
+  # makes fetch() resolve the public hostname directly via Cloudflare's edge.
+  compatibility_flags = ["global_fetch_strictly_public"]
 
   d1_database_binding {
     name        = "MONITOR_DB"
